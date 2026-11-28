@@ -1,16 +1,11 @@
 [tasks.install]
 description = "Install client and server dependencies"
-run = [
-"cd go-tagger-client && pnpm install",
-"cd go-tagger-server && go mod download"
-]
+run = ["cd go-tagger-client && pnpm install", "cd go-tagger-server && go mod download"]
 
 [tasks.build]
 description = "Build client and server from repo root"
-run = [
-"cd go-tagger-client && pnpm build",
-"cd go-tagger-server && go build ./..."
-]
+run = ["cd go-tagger-client && pnpm build", "cd go-tagger-server && go build ./..."]
+depends = ["install"]
 
 [tasks.start]
 description = "Start photos service"
