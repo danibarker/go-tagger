@@ -439,7 +439,8 @@ func IndexFiles() {
 	// 1. Fetch all existing hashes into a simple string slice
 	var existingHashesSlice []string
 	if err := db.DB.Model(&models.Photo{}).Select("file_hash").Find(&existingHashesSlice).Error; err != nil {
-		log.Fatalf("Failed to fetch existing hashes from DB: %v", err)
+		log.Printf("Aborting index: failed to fetch existing hashes from DB: %v", err)
+		return
 	}
 
 	// 2. Convert the slice to a map for O(1) fast lookup during file walk
@@ -451,7 +452,8 @@ func IndexFiles() {
 	fmt.Printf("Thumbnail root: %s\n", ThumbnailRoot)
 	if _, err := os.Stat(ThumbnailRoot); os.IsNotExist(err) {
 		if err := os.MkdirAll(ThumbnailRoot, 0755); err != nil {
-			log.Fatalf("Failed to create thumbnail directory: %v", err)
+			log.Printf("Aborting index: failed to create thumbnail directory %s: %v", ThumbnailRoot, err)
+			return
 		}
 	}
 
@@ -624,7 +626,7 @@ func IndexFiles() {
 	wg.Wait()   // Wait for all workers to finish
 
 	if err != nil {
-		log.Fatalf("Fatal error during file walking: %v", err)
+		log.Printf("Error during file walking: %v", err)
 	}
 
 	log.Printf("File walk complete. Processed %d files total, found %d new photos, skipped %d existing", processedCount, len(newPhotos), skippedCount)
