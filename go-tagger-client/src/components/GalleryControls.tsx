@@ -6,6 +6,7 @@ interface GalleryControlsProps {
   selectedIds: Accessor<Set<number>>;
   onToggleSelectAll: () => void;
   onBatchDelete: () => void;
+  onDownloadSelected: () => void;
 }
 
 export function GalleryControls(props: GalleryControlsProps) {
@@ -28,6 +29,9 @@ export function GalleryControls(props: GalleryControlsProps) {
         {allSelected() ? "Unselect All" : "Select All"}
       </button>
       <Show when={props.selectedIds().size > 0}>
+        <button type="button" class="ghost" onClick={props.onDownloadSelected}>
+          Download Selected
+        </button>
         <button
           type="button"
           onClick={props.onBatchDelete}

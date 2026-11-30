@@ -1,6 +1,24 @@
-import type { PhotosResponse } from "./types";
+import type { Photo, PhotosResponse } from "./types";
 
 const API_BASE = import.meta.env.VITE_API_BASE ?? "";
+
+// Triggers a browser download for each photo's original file. Downloads are
+// staggered slightly because browsers block/throttle multiple file downloads
+// fired synchronously from a single click.
+export const downloadPhotos = (
+  photos: Pick<Photo, "file_hash" | "file_path">[],
+): void => {
+  photos.forEach((photo, index) => {
+    window.setTimeout(() => {
+      const link = document.createElement("a");
+      link.href = `${API_BASE}/media/photos/${photo.file_hash}`;
+      link.download = photo.file_path.split("/").pop() || photo.file_hash;
+      document.body.appendChild(link);
+      link.click();
+      link.remove();
+    }, index * 300);
+  });
+};
 
 export const fetchPhotos = async (
   page: number,

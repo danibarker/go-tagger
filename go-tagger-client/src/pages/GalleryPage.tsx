@@ -9,6 +9,7 @@ import {
   setPerfMonitoring,
   syncMetadataToFiles,
   importMetadataFromFiles,
+  downloadPhotos,
 } from "../api";
 import { FilterPanel } from "../components/FilterPanel";
 import { BatchTaggingPanel } from "../components/BatchTaggingPanel";
@@ -606,6 +607,10 @@ export function GalleryPage() {
     }
   };
 
+  const handleDownloadSelected = () => {
+    downloadPhotos(photos().filter((p) => selectedIds().has(p.ID)));
+  };
+
   // Refresh trigger for FilterPanel
   const [refreshPhotos, setRefreshPhotos] = createSignal(false);
 
@@ -828,6 +833,7 @@ export function GalleryPage() {
               selectedIds={selectedIds}
               onToggleSelectAll={toggleSelectAll}
               onBatchDelete={handleBatchDelete}
+              onDownloadSelected={handleDownloadSelected}
             />
             <Gallery
               photos={photos()}
