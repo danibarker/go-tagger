@@ -4,7 +4,7 @@ run = ["cd go-tagger-client && pnpm install", "cd go-tagger-server && go mod dow
 
 [tasks.build]
 description = "Build client and server from repo root"
-run = ["cd go-tagger-client && pnpm build", "cd go-tagger-server && go build ./..."]
+run = ["cd go-tagger-client && pnpm build", "cd go-tagger-server && go build -o go-tagger ."]
 depends = ["install"]
 
 [tasks.start]
