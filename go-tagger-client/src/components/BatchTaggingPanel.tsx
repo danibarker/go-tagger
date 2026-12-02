@@ -11,6 +11,7 @@ import {
 import { AutocompleteInput } from "./AutocompleteInput";
 
 import type { Setter } from "solid-js";
+import type { MetadataSnapshot } from "../api";
 import { useToast } from "./ToastProvider";
 
 interface BatchTaggingPanelProps {
@@ -23,12 +24,17 @@ interface BatchTaggingPanelProps {
     photoIds: number[];
     add: string[];
     remove: string[];
-  }) => { rollback: () => void; commit: () => void };
+    restoreSelectionOnUndo?: boolean;
+  }) => { rollback: () => void; commit: (previous: MetadataSnapshot[]) => void };
   tagInput: () => string;
   setTagInput: Setter<string>;
   peopleInput: () => string;
   setPeopleInput: Setter<string>;
   onClearSelection: () => void;
+  floating?: boolean;
+  title?: string;
+  busy?: () => boolean;
+  onBusyChange?: (busy: boolean) => void;
   children?: any;
 }
 
@@ -189,16 +195,18 @@ export function BatchTaggingPanel(props: BatchTaggingPanelProps) {
       return;
     }
 
+    props.onBusyChange?.(true);
     const { rollback, commit } = props.onApplyChanges({
       entity: "tags",
       photoIds: ids,
       add,
       remove,
+      restoreSelectionOnUndo: !props.floating,
     });
 
     try {
-      await batchUpdatePhotoTags(ids, { add, remove });
-      commit();
+      const previous = await batchUpdatePhotoTags(ids, { add, remove });
+      commit(previous);
       props.setTagInput("");
       setTagOverrides(new Map());
       props.onClearSelection();
@@ -206,6 +214,8 @@ export function BatchTaggingPanel(props: BatchTaggingPanelProps) {
       rollback();
       const msg = error instanceof Error ? error.message : String(error);
       pushToast({ kind: "error", message: `Failed to update tags: ${msg}` });
+    } finally {
+      props.onBusyChange?.(false);
     }
   };
 
@@ -239,16 +249,18 @@ export function BatchTaggingPanel(props: BatchTaggingPanelProps) {
       return;
     }
 
+    props.onBusyChange?.(true);
     const { rollback, commit } = props.onApplyChanges({
       entity: "people",
       photoIds: ids,
       add,
       remove,
+      restoreSelectionOnUndo: !props.floating,
     });
 
     try {
-      await batchUpdatePhotoPeople(ids, { add, remove });
-      commit();
+      const previous = await batchUpdatePhotoPeople(ids, { add, remove });
+      commit(previous);
       props.setPeopleInput("");
       setPeopleOverrides(new Map());
       props.onClearSelection();
@@ -256,27 +268,31 @@ export function BatchTaggingPanel(props: BatchTaggingPanelProps) {
       rollback();
       const msg = error instanceof Error ? error.message : String(error);
       pushToast({ kind: "error", message: `Failed to update people: ${msg}` });
+    } finally {
+      props.onBusyChange?.(false);
     }
   };
   // All props are signals or handlers from GalleryPage
   return (
-    <section class="panel" id="batch-tagging-panel">
-      <div class="panel__header" onClick={props.toggleBatchPanel}>
-        <h3>Batch Tagging</h3>
+    <section class={props.floating ? "floating-tag-panel" : "panel"} id={props.floating ? undefined : "batch-tagging-panel"}>
+      <div class="panel__header" onClick={props.floating ? undefined : props.toggleBatchPanel}>
+        <h3>{props.title ?? "Batch Tagging"}</h3>
         <div class="panel__header-actions">
           <button
-            id="batch-panel-close-btn"
+            id={props.floating ? undefined : "batch-panel-close-btn"}
             aria-label="Close Batch Tagging Panel"
+            type="button"
+            onClick={props.floating ? props.toggleBatchPanel : undefined}
           >
-            {props.showBatchPanel() ? "▲" : "▼"}
+            {props.floating ? "×" : props.showBatchPanel() ? "▲" : "▼"}
           </button>
         </div>
       </div>
       <div class="tag-form">
         <div class="field-group">
-          <label for="batch-tag-input">Tags (comma-separated)</label>
+          <label for={props.floating ? "floating-tag-input" : "batch-tag-input"}>Tags (comma-separated)</label>
           <AutocompleteInput
-            id="batch-tag-input"
+            id={props.floating ? "floating-tag-input" : "batch-tag-input"}
             placeholder="beach, sunset, vacation"
             value={props.tagInput}
             onValueChange={props.setTagInput}
@@ -370,9 +386,9 @@ export function BatchTaggingPanel(props: BatchTaggingPanelProps) {
           )}
         </div>
         <div class="field-group">
-          <label for="batch-people-input">People (comma-separated)</label>
+          <label for={props.floating ? "floating-people-input" : "batch-people-input"}>People (comma-separated)</label>
           <AutocompleteInput
-            id="batch-people-input"
+            id={props.floating ? "floating-people-input" : "batch-people-input"}
             placeholder="John, Mary"
             value={props.peopleInput}
             onValueChange={props.setPeopleInput}
@@ -478,7 +494,7 @@ export function BatchTaggingPanel(props: BatchTaggingPanelProps) {
             type="button"
             class="primary"
             onClick={handleUpdateTags}
-            disabled={props.selectedPhotoIds().length === 0}
+            disabled={props.selectedPhotoIds().length === 0 || props.busy?.()}
           >
             Update Tags of Selected ({props.selectedPhotoIds().length})
           </button>
@@ -486,7 +502,7 @@ export function BatchTaggingPanel(props: BatchTaggingPanelProps) {
             type="button"
             class="primary"
             onClick={handleUpdatePeople}
-            disabled={props.selectedPhotoIds().length === 0}
+            disabled={props.selectedPhotoIds().length === 0 || props.busy?.()}
           >
             Update People of Selected ({props.selectedPhotoIds().length})
           </button>

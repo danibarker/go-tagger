@@ -1,4 +1,5 @@
 import { Show, createSignal, createEffect, onCleanup } from "solid-js";
+import { Portal } from "solid-js/web";
 import { Gallery } from "../components/Gallery";
 import {
   triggerIndexing,
@@ -10,7 +11,13 @@ import {
   syncMetadataToFiles,
   importMetadataFromFiles,
   downloadPhotos,
+  restorePhotos,
+  batchUpdatePhotoTags,
+  batchUpdatePhotoPeople,
 } from "../api";
+import type { MetadataSnapshot } from "../api";
+import type { Photo } from "../types";
+import { metadataUndoChanges, photoRangeIds, savedSelectionOnPage } from "../galleryActions";
 import { FilterPanel } from "../components/FilterPanel";
 import { BatchTaggingPanel } from "../components/BatchTaggingPanel";
 import { PageControls } from "../components/PageControls";
@@ -103,8 +110,10 @@ export function GalleryPage() {
     photoIds: number[];
     add: string[];
     remove: string[];
-  }): { rollback: () => void; commit: () => void } => {
+    restoreSelectionOnUndo?: boolean;
+  }): { rollback: () => void; commit: (previous: MetadataSnapshot[]) => void } => {
     const prevPhotos = photos();
+    const previousSelection = new Set(selectedIds());
 
     const addSet = new Set(change.add.map((s) => s.trim()).filter(Boolean));
     const removeSet = new Set(
@@ -171,7 +180,25 @@ export function GalleryPage() {
 
     return {
       rollback: () => setPhotos(() => prevPhotos),
-      commit: () => {
+      commit: (previous: MetadataSnapshot[]) => {
+        const remaining = metadataUndoChanges(previous, change.add, change.remove);
+        if (remaining.length) {
+          pushUndo({
+            label: change.entity === "tags" ? "tag update" : "people update",
+            undo: async () => {
+              while (remaining.length) {
+                const item = remaining[0];
+                const update = change.entity === "tags" ? batchUpdatePhotoTags : batchUpdatePhotoPeople;
+                await update([item.id], { add: item.add, remove: item.remove });
+                remaining.shift();
+              }
+              if (change.restoreSelectionOnUndo) {
+                setSelectedIdsRaw(new Set([...previousSelection].filter((id) => !pendingDeletedIds().has(id))));
+              }
+              setRefreshPhotos((v) => !v);
+            },
+          });
+        }
         // If photos fell out of the active filter, backfill in background.
         // This must happen *after* the server mutation completes, otherwise
         // a "show untagged" refresh can bring the photo right back.
@@ -184,11 +211,13 @@ export function GalleryPage() {
 
   // Single photo delete handler
   const handleDeletePhoto = async (id: number) => {
-    const prevSelected = selectedIds();
+    if (mutationBusy()) return;
+    setMutationBusy(true);
+    const prevSelected = new Set(selectedIds());
 
     // Keep the card slot in-place while deleting to avoid masonry reflow.
     markPendingDeleteIds([id]);
-    setSelectedIds((prev) => {
+    setSelectedIdsRaw((prev) => {
       const next = new Set(prev);
       next.delete(id);
       return next;
@@ -196,39 +225,47 @@ export function GalleryPage() {
 
     try {
       await deletePhotos([id]);
+      recordDeleteUndo([id], prevSelected);
       // Background refresh to backfill the page and keep pagination correct.
       requestRefreshPhotos();
     } catch (error) {
       clearPendingDeleteIds([id]);
-      setSelectedIds(() => prevSelected);
+      setSelectedIdsRaw(() => prevSelected);
       const msg =
         error instanceof Error ? error.message : "Failed to delete photo";
       pushToast({ kind: "error", message: msg });
+    } finally {
+      setMutationBusy(false);
     }
   };
 
   // Batch delete handler
   const handleBatchDelete = async () => {
+    if (mutationBusy()) return;
     const ids = Array.from(selectedIds());
     if (!ids.length) return;
-    const prevSelected = selectedIds();
+    const prevSelected = new Set(selectedIds());
+    setMutationBusy(true);
 
     // Keep card slots in-place while deleting to avoid repeated reflow.
     markPendingDeleteIds(ids);
-    clearSelection();
+    setSelectedIdsRaw(new Set<number>());
 
     try {
       await deletePhotos(ids);
+      recordDeleteUndo(ids, prevSelected);
       // Background refresh to backfill and recalc total pages.
       requestRefreshPhotos();
     } catch (error) {
       clearPendingDeleteIds(ids);
-      setSelectedIds(() => prevSelected);
+      setSelectedIdsRaw(() => prevSelected);
       const msg =
         error instanceof Error
           ? error.message
           : "Failed to delete selected photos";
       pushToast({ kind: "error", message: msg });
+    } finally {
+      setMutationBusy(false);
     }
   };
   const [viewerHash, setViewerHash] = createSignal<string | null>(null);
@@ -285,7 +322,62 @@ export function GalleryPage() {
   // Tagging states
   const [tagInput, setTagInput] = createSignal("");
   const [peopleInput, setPeopleInput] = createSignal("");
-  const [selectedIds, setSelectedIds] = createSignal<Set<number>>(new Set());
+  const [selectedIds, setSelectedIdsRaw] = createSignal<Set<number>>(new Set());
+  const [savedSelection, setSavedSelection] = createSignal<Set<number> | null>(null);
+  type UndoAction = { label: string; undo: () => Promise<void> };
+  const [undoActions, setUndoActions] = createSignal<UndoAction[]>([]);
+  const [mutationBusy, setMutationBusy] = createSignal(false);
+  const [contextMenu, setContextMenu] = createSignal<{ x: number; y: number; id: number; index: number } | null>(null);
+  const [tagEditor, setTagEditor] = createSignal<{ x: number; y: number; ids: number[]; single: boolean } | null>(null);
+  const [floatingTagInput, setFloatingTagInput] = createSignal("");
+  const [floatingPeopleInput, setFloatingPeopleInput] = createSignal("");
+  let dragSelectionBefore: Set<number> | null = null;
+
+  const pushUndo = (action: UndoAction) => setUndoActions((prev) => [...prev, action]);
+  const recordSelectionUndo = (before: Set<number>) => {
+    if (before.size === selectedIds().size && [...before].every((id) => selectedIds().has(id))) return;
+    pushUndo({
+      label: "selection",
+      undo: async () => {
+        setSelectedIdsRaw(new Set([...before].filter((id) => !pendingDeletedIds().has(id))));
+      },
+    });
+  };
+  const setSelectedIds = (update: (prev: Set<number>) => Set<number>) => {
+    if (mutationBusy()) return;
+    const before = new Set(selectedIds());
+    setSelectedIdsRaw(update);
+    if (!dragSelectionBefore) recordSelectionUndo(before);
+  };
+  const recordDeleteUndo = (ids: number[], before: Set<number>) => {
+    pushUndo({
+      label: "delete",
+      undo: async () => {
+        await restorePhotos(ids);
+        clearPendingDeleteIds(ids);
+        setSelectedIdsRaw(new Set(before));
+        if (refreshTimeoutId !== undefined) window.clearTimeout(refreshTimeoutId);
+        refreshTimeoutId = undefined;
+        setRefreshPhotos((v) => !v);
+      },
+    });
+  };
+  const undoLastAction = async () => {
+    const action = undoActions().at(-1);
+    if (!action || mutationBusy()) return;
+    setMutationBusy(true);
+    try {
+      await action.undo();
+      setUndoActions((items) => items.filter((item) => item !== action));
+      pushToast({ kind: "success", message: `Undid ${action.label}` });
+    } catch (error) {
+      setRefreshPhotos((v) => !v);
+      const message = error instanceof Error ? error.message : String(error);
+      pushToast({ kind: "error", message: `Could not undo ${action.label}: ${message}` });
+    } finally {
+      setMutationBusy(false);
+    }
+  };
   const [focusedIds, setFocusedIds] = createSignal<Set<number>>(new Set());
   const [focusedIndex, setFocusedIndex] = createSignal<number | null>(null);
   const [focusAnchorIndex, setFocusAnchorIndex] = createSignal<number | null>(
@@ -298,7 +390,7 @@ export function GalleryPage() {
   const [showBatchPanel, setShowBatchPanel] = createSignal(false);
   const [perfMonitoring, setPerfMonitoringState] = createSignal(true);
   // Photo data, loading state, and pagination info will come from FilterPanel
-  const [photos, setPhotos] = createSignal<any[]>([]);
+  const [photos, setPhotos] = createSignal<Photo[]>([]);
   const [photosLoading, setPhotosLoading] = createSignal(false);
   const [totalPages, setTotalPages] = createSignal(1);
   const [currentPage, setCurrentPage] = createSignal(initialPage);
@@ -376,8 +468,6 @@ export function GalleryPage() {
       return next;
     });
   };
-
-  const clearSelection = () => setSelectedIds(() => new Set<number>());
 
   const getGalleryColumnCount = () => {
     const items = Array.from(
@@ -501,6 +591,7 @@ export function GalleryPage() {
   };
 
   const handleGalleryKeyboard = (e: KeyboardEvent) => {
+    if (contextMenu() || tagEditor()) return;
     if (isTypingTarget(e.target)) return;
 
     if (viewerHash()) {
@@ -583,7 +674,7 @@ export function GalleryPage() {
   });
 
   const selectAllOnPage = () => {
-    const photoIds = photos().map((p) => p.ID);
+    const photoIds = photos().filter((p) => !pendingDeletedIds().has(p.ID)).map((p) => p.ID);
     setSelectedIds(() => new Set(photoIds));
   };
 
@@ -608,8 +699,61 @@ export function GalleryPage() {
   };
 
   const handleDownloadSelected = () => {
-    downloadPhotos(photos().filter((p) => selectedIds().has(p.ID)));
+    downloadPhotos(photos().filter((p) => selectedIds().has(p.ID) && !pendingDeletedIds().has(p.ID)));
   };
+
+  const placeFloating = (element: HTMLElement, x: number, y: number) => {
+    requestAnimationFrame(() => {
+      const rect = element.getBoundingClientRect();
+      element.style.left = `${Math.max(8, Math.min(x, window.innerWidth - rect.width - 8))}px`;
+      element.style.top = `${Math.max(8, Math.min(y, window.innerHeight - rect.height - 8))}px`;
+    });
+  };
+
+  const openTagEditor = (single: boolean) => {
+    const menu = contextMenu();
+    if (!menu) return;
+    setFloatingTagInput("");
+    setFloatingPeopleInput("");
+    setTagEditor({
+      x: menu.x,
+      y: menu.y,
+      ids: single ? [menu.id] : Array.from(selectedIds()),
+      single,
+    });
+    setContextMenu(null);
+  };
+
+  const selectRangeFromMenu = (above: boolean) => {
+    const menu = contextMenu();
+    if (!menu) return;
+    selectMultiple(photoRangeIds(photos(), menu.index, above, pendingDeletedIds()));
+  };
+
+  createEffect(() => {
+    const closeOnOutsideClick = (event: PointerEvent) => {
+      const target = event.target;
+      if (!(target instanceof Element)) return;
+      if (!target.closest(".photo-context-menu")) setContextMenu(null);
+      if (!target.closest(".floating-tag-panel") && !target.closest(".photo-context-menu")) setTagEditor(null);
+    };
+    const closeOnEscape = (event: KeyboardEvent) => {
+      if (event.key === "Escape" && (contextMenu() || tagEditor())) {
+        event.preventDefault();
+        setContextMenu(null);
+        setTagEditor(null);
+      }
+    };
+    const closeMenuOnScroll = () => setContextMenu(null);
+    window.addEventListener("pointerdown", closeOnOutsideClick);
+    window.addEventListener("keydown", closeOnEscape);
+    window.addEventListener("scroll", closeMenuOnScroll, true);
+    onCleanup(() => {
+      window.removeEventListener("pointerdown", closeOnOutsideClick);
+      window.removeEventListener("keydown", closeOnEscape);
+      window.removeEventListener("scroll", closeMenuOnScroll, true);
+    });
+  });
 
   // Refresh trigger for FilterPanel
   const [refreshPhotos, setRefreshPhotos] = createSignal(false);
@@ -806,7 +950,9 @@ export function GalleryPage() {
         setTagInput={setTagInput}
         peopleInput={peopleInput}
         setPeopleInput={setPeopleInput}
-        onClearSelection={clearSelection}
+        onClearSelection={() => setSelectedIdsRaw(new Set<number>())}
+        busy={mutationBusy}
+        onBusyChange={setMutationBusy}
         showBatchPanel={showBatchPanel}
         toggleBatchPanel={toggleBatchPanel}
       />
@@ -834,6 +980,7 @@ export function GalleryPage() {
               onToggleSelectAll={toggleSelectAll}
               onBatchDelete={handleBatchDelete}
               onDownloadSelected={handleDownloadSelected}
+              busy={mutationBusy()}
             />
             <Gallery
               photos={photos()}
@@ -844,6 +991,15 @@ export function GalleryPage() {
               onPhotoClick={handlePhotoClick}
               onSelectMultiple={selectMultiple}
               onUnselectMultiple={unselectMultiple}
+              onSelectionDragStart={() => { dragSelectionBefore = new Set(selectedIds()); }}
+              onSelectionDragEnd={() => {
+                if (dragSelectionBefore) recordSelectionUndo(dragSelectionBefore);
+                dragSelectionBefore = null;
+              }}
+              onPhotoContextMenu={(event, id, index) => {
+                setTagEditor(null);
+                setContextMenu({ x: event.clientX, y: event.clientY, id, index });
+              }}
               isLoading={photosLoading()}
               currentPage={currentPage()}
               onDeletePhoto={handleDeletePhoto}
@@ -871,6 +1027,82 @@ export function GalleryPage() {
           Back to top
         </button>
       </section>
+
+      <Portal>
+        <Show when={contextMenu()}>
+          {(menu) => (
+            <div
+              class="photo-context-menu"
+              role="menu"
+              aria-label="Photo actions"
+              ref={(element) => {
+                placeFloating(element, menu().x, menu().y);
+                requestAnimationFrame(() => element.querySelector<HTMLButtonElement>("button:not(:disabled)")?.focus());
+              }}
+              onKeyDown={(event) => {
+                if (event.key !== "ArrowDown" && event.key !== "ArrowUp") return;
+                event.preventDefault();
+                const buttons = Array.from(event.currentTarget.querySelectorAll<HTMLButtonElement>("button:not(:disabled)"));
+                const index = buttons.indexOf(document.activeElement as HTMLButtonElement);
+                buttons[(index + (event.key === "ArrowDown" ? 1 : -1) + buttons.length) % buttons.length]?.focus();
+              }}
+            >
+              <button role="menuitem" onClick={() => { selectAllOnPage(); setContextMenu(null); }}>Select All</button>
+              <button role="menuitem" onClick={() => { unselectAllOnPage(); setContextMenu(null); }}>Unselect All</button>
+              <button role="menuitem" onClick={() => { selectRangeFromMenu(true); setContextMenu(null); }}>Select All Above</button>
+              <button role="menuitem" onClick={() => { selectRangeFromMenu(false); setContextMenu(null); }}>Select All Below</button>
+              <hr />
+              <button role="menuitem" disabled={!selectedIds().size} onClick={() => { handleDownloadSelected(); setContextMenu(null); }}>Download Selected</button>
+              <button role="menuitem" onClick={() => {
+                const photo = photos().find((item) => item.ID === menu().id);
+                if (photo) downloadPhotos([photo]);
+                setContextMenu(null);
+              }}>Download Photo</button>
+              <button role="menuitem" onClick={() => {
+                setSavedSelection(new Set(selectedIds()));
+                pushToast({ kind: "info", message: "Selection saved" });
+                setContextMenu(null);
+              }}>Save Selection</button>
+              <button role="menuitem" disabled={savedSelection() === null} onClick={() => {
+                const available = photos().filter((photo) => !pendingDeletedIds().has(photo.ID)).map((photo) => photo.ID);
+                setSelectedIds(() => savedSelectionOnPage(savedSelection()!, available));
+                setContextMenu(null);
+              }}>Restore Selection</button>
+              <button role="menuitem" disabled={!selectedIds().size || mutationBusy()} onClick={() => { void handleBatchDelete(); setContextMenu(null); }}>Delete Selected</button>
+              <hr />
+              <button role="menuitem" disabled={!undoActions().length || mutationBusy()} onClick={() => { void undoLastAction(); setContextMenu(null); }}>Undo Last Action</button>
+              <hr />
+              <button role="menuitem" disabled={!selectedIds().size || mutationBusy()} onClick={() => openTagEditor(false)}>Tag Selected</button>
+              <button role="menuitem" disabled={mutationBusy()} onClick={() => openTagEditor(true)}>Tag Photo</button>
+            </div>
+          )}
+        </Show>
+        <Show when={tagEditor()}>
+          {(editor) => (
+            <div
+              class="floating-tag-editor"
+              ref={(element) => placeFloating(element, editor().x, editor().y)}
+            >
+              <BatchTaggingPanel
+                floating
+                title={editor().single ? "Tag One Photo" : "Tag All Selected"}
+                selectedPhotoIds={() => editor().ids}
+                selectedPhotos={() => photos().filter((photo) => editor().ids.includes(photo.ID))}
+                onApplyChanges={handleApplyBatchChanges}
+                tagInput={floatingTagInput}
+                setTagInput={setFloatingTagInput}
+                peopleInput={floatingPeopleInput}
+                setPeopleInput={setFloatingPeopleInput}
+                onClearSelection={() => {}}
+                busy={mutationBusy}
+                onBusyChange={setMutationBusy}
+                showBatchPanel={() => true}
+                toggleBatchPanel={() => setTagEditor(null)}
+              />
+            </div>
+          )}
+        </Show>
+      </Portal>
 
       {/* Photo Viewer Modal */}
       <Show when={viewerHash()}>

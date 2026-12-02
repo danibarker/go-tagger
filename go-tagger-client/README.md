@@ -1,3 +1,12 @@
+## Gallery context menu
+
+Right-click a photo for selection, download, delete, undo, and in-place tagging
+actions. Above and below follow the gallery's photo order and include the clicked
+photo. Save Selection stores one selection by photo ID; saving again replaces it,
+and Restore Selection selects only saved photos still on the current page.
+Tag Photo and Download Photo do not change the selection. Undo reverses selection,
+trash, and tag/people updates made in the gallery during the current session.
+
 ## Usage
 
 ```bash

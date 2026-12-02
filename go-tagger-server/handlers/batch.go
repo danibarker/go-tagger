@@ -10,6 +10,11 @@ import (
 	"gorm.io/gorm"
 )
 
+type photoMetadataSnapshot struct {
+	PhotoID uint     `json:"photo_id"`
+	Names   []string `json:"names"`
+}
+
 // HandleBatchTagging processes the bulk tagging request from the frontend.
 func HandleBatchTagging(c *gin.Context) {
 	var input struct {
@@ -37,9 +42,17 @@ func HandleBatchTagging(c *gin.Context) {
 	}
 
 	var photos []models.Photo
-	if err := db.DB.Where("id IN ?", input.PhotoIDs).Find(&photos).Error; err != nil {
+	if err := db.DB.Preload("Tags").Where("id IN ?", input.PhotoIDs).Find(&photos).Error; err != nil {
 		c.JSON(http.StatusInternalServerError, gin.H{"error": "Database error while fetching photos."})
 		return
+	}
+	snapshots := make([]photoMetadataSnapshot, 0, len(photos))
+	for _, photo := range photos {
+		names := make([]string, 0, len(photo.Tags))
+		for _, tag := range photo.Tags {
+			names = append(names, tag.Name)
+		}
+		snapshots = append(snapshots, photoMetadataSnapshot{PhotoID: photo.ID, Names: names})
 	}
 	var tagsToAdd []models.Tag
 	for _, tagName := range addTagNames {
@@ -103,7 +116,7 @@ func HandleBatchTagging(c *gin.Context) {
 	}(updatedPhotos)
 
 	// 5. Success Response
-	c.JSON(http.StatusOK, gin.H{"message": "Successfully updated tags for selected photos.", "photos_updated": updated})
+	c.JSON(http.StatusOK, gin.H{"message": "Successfully updated tags for selected photos.", "photos_updated": updated, "previous": snapshots})
 }
 
 // HandleBatchPeopleTagging processes the bulk people tagging request
@@ -132,9 +145,17 @@ func HandleBatchPeopleTagging(c *gin.Context) {
 	}
 
 	var photos []models.Photo
-	if err := db.DB.Where("id IN ?", input.PhotoIDs).Find(&photos).Error; err != nil {
+	if err := db.DB.Preload("People").Where("id IN ?", input.PhotoIDs).Find(&photos).Error; err != nil {
 		c.JSON(http.StatusInternalServerError, gin.H{"error": "Database error while fetching photos."})
 		return
+	}
+	snapshots := make([]photoMetadataSnapshot, 0, len(photos))
+	for _, photo := range photos {
+		names := make([]string, 0, len(photo.People))
+		for _, person := range photo.People {
+			names = append(names, person.Name)
+		}
+		snapshots = append(snapshots, photoMetadataSnapshot{PhotoID: photo.ID, Names: names})
 	}
 
 	var peopleToAdd []models.Person
@@ -194,7 +215,7 @@ func HandleBatchPeopleTagging(c *gin.Context) {
 		}
 	}(updatedPhotos)
 
-	c.JSON(http.StatusOK, gin.H{"message": "Successfully updated people for selected photos.", "photos_updated": updated})
+	c.JSON(http.StatusOK, gin.H{"message": "Successfully updated people for selected photos.", "photos_updated": updated, "previous": snapshots})
 }
 
 func HandleIndexing(c *gin.Context) {

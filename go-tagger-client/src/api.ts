@@ -114,7 +114,7 @@ export const batchTagPeople = async (
 export const batchUpdatePhotoTags = async (
   photoIds: number[],
   changes: { add?: string[]; remove?: string[] },
-): Promise<void> => {
+): Promise<MetadataSnapshot[]> => {
   const add = (changes.add ?? []).map((t) => t.trim()).filter(Boolean);
   const remove = (changes.remove ?? []).map((t) => t.trim()).filter(Boolean);
 
@@ -132,12 +132,16 @@ export const batchUpdatePhotoTags = async (
     const body = await res.json().catch(() => ({}));
     throw new Error(body.error ?? "Failed to batch update photo tags");
   }
+  const body: { previous: MetadataSnapshot[] } = await res.json();
+  return body.previous;
 };
+
+export type MetadataSnapshot = { photo_id: number; names: string[] };
 
 export const batchUpdatePhotoPeople = async (
   photoIds: number[],
   changes: { add?: string[]; remove?: string[] },
-): Promise<void> => {
+): Promise<MetadataSnapshot[]> => {
   const add = (changes.add ?? []).map((p) => p.trim()).filter(Boolean);
   const remove = (changes.remove ?? []).map((p) => p.trim()).filter(Boolean);
 
@@ -155,6 +159,8 @@ export const batchUpdatePhotoPeople = async (
     const body = await res.json().catch(() => ({}));
     throw new Error(body.error ?? "Failed to batch update photo people");
   }
+  const body: { previous: MetadataSnapshot[] } = await res.json();
+  return body.previous;
 };
 
 export const getTagSuggestions = async (query: string): Promise<string[]> => {

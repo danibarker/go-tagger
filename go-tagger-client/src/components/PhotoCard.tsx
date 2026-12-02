@@ -13,6 +13,7 @@ type PhotoCardProps = {
   onPhotoClick: (id: number, index: number, shiftKey: boolean) => void;
   currentPage: number;
   onDelete?: (id: number) => void;
+  onContextMenu: (event: MouseEvent, id: number, index: number) => void;
 };
 
 export function PhotoCard(props: PhotoCardProps) {
@@ -20,6 +21,11 @@ export function PhotoCard(props: PhotoCardProps) {
     <div
       class={`gallery__item ${props.isSelected() ? "is-selected" : ""} ${props.isFocused() ? "is-focused" : ""} ${props.isDeleting() ? "is-deleting" : ""}`}
       data-photo-id={props.photo.ID}
+      onContextMenu={(event) => {
+        if (props.isDeleting()) return;
+        event.preventDefault();
+        props.onContextMenu(event, props.photo.ID, props.index);
+      }}
       onClick={() => {
         if (props.isDeleting()) return;
         window.location.hash = props.photo.file_hash;

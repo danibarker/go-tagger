@@ -7,6 +7,7 @@ interface GalleryControlsProps {
   onToggleSelectAll: () => void;
   onBatchDelete: () => void;
   onDownloadSelected: () => void;
+  busy?: boolean;
 }
 
 export function GalleryControls(props: GalleryControlsProps) {
@@ -35,6 +36,7 @@ export function GalleryControls(props: GalleryControlsProps) {
         <button
           type="button"
           onClick={props.onBatchDelete}
+          disabled={props.busy}
           style={{
             background: "var(--color-surface)",
             color: "var(--color-danger)",

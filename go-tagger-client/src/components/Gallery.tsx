@@ -14,6 +14,9 @@ type GalleryProps = {
   onPhotoClick: (id: number, index: number, shiftKey: boolean) => void;
   onSelectMultiple: (ids: number[]) => void;
   onUnselectMultiple: (ids: number[]) => void;
+  onSelectionDragStart: () => void;
+  onSelectionDragEnd: () => void;
+  onPhotoContextMenu: (event: MouseEvent, id: number, index: number) => void;
   isLoading: boolean;
   currentPage: number;
   onDeletePhoto?: (id: number) => void;
@@ -44,6 +47,7 @@ export function Gallery(props: GalleryProps) {
   };
 
   const handleMouseDown = (e: MouseEvent) => {
+    if (e.button !== 0) return;
     // Check if we started on a photo card or its children
     const target = e.target as HTMLElement;
     const isOnCard = target.closest(".gallery__item") !== null;
@@ -59,6 +63,7 @@ export function Gallery(props: GalleryProps) {
     }
 
     setDragStartedOnCard(false);
+    props.onSelectionDragStart();
     setDragSelectionMode(e.altKey ? "unselect" : "select");
     setIsDragging(true);
     const rect = galleryRef!.getBoundingClientRect();
@@ -91,6 +96,7 @@ export function Gallery(props: GalleryProps) {
     if (isDragging() && !dragStartedOnCard()) {
       const selectedInDrag = getPhotosInRect();
       applyDragSelection(selectedInDrag);
+      props.onSelectionDragEnd();
     }
     setIsDragging(false);
     setDragStartedOnCard(false);
@@ -220,6 +226,7 @@ export function Gallery(props: GalleryProps) {
                       onPhotoClick={props.onPhotoClick}
                       currentPage={props.currentPage}
                       onDelete={props.onDeletePhoto}
+                      onContextMenu={props.onPhotoContextMenu}
                     />
                   )}
                 </For>
