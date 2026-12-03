@@ -13,6 +13,7 @@ run = "sudo systemctl start photos.service"
 
 [tasks.restart]
 description = "Restart photos service"
+depends = ["build"]
 run = "sudo systemctl restart photos.service"
 
 [tasks.stop]
@@ -26,6 +27,10 @@ run = "sudo systemctl status photos.service"
 [tasks.logs]
 description = "Show latest photos service logs"
 run = "journalctl -u photos.service -n 50 --no-pager"
+
+[tasks.update]
+description = "Pull changes, build, and restart the service"
+run = ["git pull", "mise run restart"]
 
 [tools]
 pnpm = "latest"
