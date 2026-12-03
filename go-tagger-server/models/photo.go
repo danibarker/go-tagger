@@ -17,10 +17,12 @@ type Photo struct {
 	FileHash string `gorm:"type:varchar(64);not null;uniqueIndex" json:"file_hash"` // Used to detect duplicates
 
 	// Web Display Data
-	ThumbnailPath string `gorm:"type:varchar(255)" json:"thumbnail_path"`
-	Width         int    `gorm:"not null" json:"width"`
-	Height        int    `gorm:"not null" json:"height"`
-	FileSize      int64  `gorm:"not null;default:0" json:"file_size"` // Size in bytes
+	ThumbnailPath   string   `gorm:"type:varchar(255)" json:"thumbnail_path"`
+	Width           int      `gorm:"not null" json:"width"`
+	Height          int      `gorm:"not null" json:"height"`
+	FileSize        int64    `gorm:"not null;default:0" json:"file_size"` // Size in bytes
+	VideoDuration   *float64 `json:"video_duration"`
+	DurationScanned bool     `gorm:"not null;default:false" json:"-"`
 
 	FileType string `gorm:"type:varchar(8);not null" json:"file_type"` // e.g., image, video
 

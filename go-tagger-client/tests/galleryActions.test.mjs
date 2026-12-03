@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { metadataUndoChanges, photoRangeIds, savedSelectionOnPage } from "../src/galleryActions.ts";
+import { formatVideoDuration, metadataUndoChanges, photoRangeIds, photoThumbnailInfo, savedSelectionOnPage } from "../src/galleryActions.ts";
 
 test("range selection includes the clicked photo in gallery order and skips pending deletes", () => {
   const photos = [10, 20, 30, 40].map((ID) => ({ ID }));
@@ -28,4 +28,18 @@ test("metadata undo restores each photo's original names, including mixed member
   assert.deepEqual(metadataUndoChanges(previous, ["old"], ["old"]), [
     { id: 1, add: ["old"], remove: [] },
   ]);
+});
+
+test("video duration displays minutes and hours and distinguishes missing values", () => {
+  assert.equal(formatVideoDuration(0), "0:00");
+  assert.equal(formatVideoDuration(65.9), "1:05");
+  assert.equal(formatVideoDuration(3661), "1:01:01");
+  assert.equal(formatVideoDuration(null), "Length unavailable");
+  assert.equal(formatVideoDuration(-1), "Length unavailable");
+});
+
+test("thumbnail metadata shows dimensions for images and duration for videos", () => {
+  assert.equal(photoThumbnailInfo({ file_type: "image", width: 1200, height: 800 }), "1200 × 800");
+  assert.equal(photoThumbnailInfo({ file_type: "image", width: 0, height: 0 }), "Dimensions unavailable");
+  assert.equal(photoThumbnailInfo({ file_type: "video", width: 1920, height: 1080, video_duration: 65 }), "1:05");
 });

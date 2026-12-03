@@ -1,5 +1,7 @@
-import { createEffect, createSignal, Show } from "solid-js";
+import { createEffect, createSignal, onCleanup, Show } from "solid-js";
 import type { Photo } from "../types";
+import { renamePhoto } from "../api";
+import { useToast } from "../components/ToastProvider";
 
 const getFileName = (filePath: string): string => {
   const normalized = filePath.replace(/\\/g, "/");
@@ -11,25 +13,58 @@ export function PhotoViewerModal(props: {
   hash: string;
   isVideo: boolean;
   loading: boolean;
+  onPhotoRenamed: (hash: string, filename: string) => void;
 }) {
+  const { pushToast } = useToast();
   const [photo, setPhoto] = createSignal<Photo | null>(null);
   const [photoLoading, setPhotoLoading] = createSignal(true);
+  const [editingFilename, setEditingFilename] = createSignal(false);
+  const [filename, setFilename] = createSignal("");
+  const [savingFilename, setSavingFilename] = createSignal(false);
 
   // Fetch photo metadata when hash changes
   createEffect(() => {
     if (props.hash) {
+      const controller = new AbortController();
+      onCleanup(() => controller.abort());
+      setPhoto(null);
+      setEditingFilename(false);
       setPhotoLoading(true);
-      fetch(`/api/photos/${props.hash}`)
-        .then((res) => res.json())
+      fetch(`/api/photos/${props.hash}`, { signal: controller.signal })
+        .then((res) => {
+          if (!res.ok) throw new Error("Failed to load photo details");
+          return res.json();
+        })
         .then((data) => {
+          if (controller.signal.aborted) return;
           setPhoto(data);
           setPhotoLoading(false);
         })
-        .catch(() => {
+        .catch((error) => {
+          if (controller.signal.aborted) return;
           setPhotoLoading(false);
+          pushToast({ kind: "error", message: error instanceof Error ? error.message : String(error) });
         });
     }
   });
+  const saveFilename = async () => {
+    if (savingFilename()) return;
+    const hash = props.hash;
+    setSavingFilename(true);
+    try {
+      const updated = await renamePhoto(hash, filename());
+      props.onPhotoRenamed(hash, updated);
+      if (props.hash === hash) {
+        setPhoto((current) => current ? { ...current, file_path: updated } : current);
+        setEditingFilename(false);
+      }
+      pushToast({ kind: "success", message: "Filename updated" });
+    } catch (error) {
+      pushToast({ kind: "error", message: error instanceof Error ? error.message : String(error) });
+    } finally {
+      setSavingFilename(false);
+    }
+  };
   const closeViewer = () => {
     window.location.hash = "";
   };
@@ -133,9 +168,40 @@ export function PhotoViewerModal(props: {
             >
               <h3 style={{ "margin-top": "0" }}>Details</h3>
               <div style={{ "font-size": "0.9em", "line-height": "1.6" }}>
-                <p>
-                  <strong>Filename:</strong> {getFileName(photo()!.file_path)}
-                </p>
+                <Show
+                  when={editingFilename()}
+                  fallback={
+                    <p>
+                      <strong>Filename:</strong> {getFileName(photo()!.file_path)}{" "}
+                      <button type="button" class="ghost" onClick={() => {
+                        setFilename(getFileName(photo()!.file_path));
+                        setEditingFilename(true);
+                      }}>Edit filename</button>
+                    </p>
+                  }
+                >
+                  <form onSubmit={(event) => { event.preventDefault(); void saveFilename(); }}>
+                    <label for="photo-filename"><strong>Filename:</strong></label>
+                    <input
+                      id="photo-filename"
+                      type="text"
+                      value={filename()}
+                      disabled={savingFilename()}
+                      onInput={(event) => setFilename(event.currentTarget.value)}
+                      onKeyDown={(event) => {
+                        if (event.key === "Escape") {
+                          event.stopPropagation();
+                          setEditingFilename(false);
+                        }
+                      }}
+                    />
+                    <small>The file extension must stay the same.</small>
+                    <div class="filename-actions">
+                      <button type="submit" class="primary" disabled={savingFilename()}>Save</button>
+                      <button type="button" class="ghost" disabled={savingFilename()} onClick={() => setEditingFilename(false)}>Cancel</button>
+                    </div>
+                  </form>
+                </Show>
                 <p>
                   <strong>Path:</strong> {photo()!.file_path}
                 </p>

@@ -363,6 +363,10 @@ export function TrashPage() {
           hash={viewerHash()!}
           isVideo={isVideo()}
           loading={mediaLoading()}
+          onPhotoRenamed={(hash, filename) => {
+            setPhotos((items) => items.map((photo) => photo.file_hash === hash ? { ...photo, file_path: filename } : photo));
+            setRefreshPhotos((value) => !value);
+          }}
         />
       </Show>
     </main>

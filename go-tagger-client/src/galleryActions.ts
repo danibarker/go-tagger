@@ -1,4 +1,5 @@
 import type { MetadataSnapshot } from "./api";
+import type { Photo } from "./types";
 
 export function metadataUndoChanges(
   previous: MetadataSnapshot[],
@@ -31,4 +32,22 @@ export function photoRangeIds(
 ) {
   const range = above ? photos.slice(0, index + 1) : photos.slice(index);
   return range.filter((photo) => !pending.has(photo.ID)).map((photo) => photo.ID);
+}
+
+export function formatVideoDuration(seconds: number | null | undefined): string {
+  if (seconds == null || !Number.isFinite(seconds) || seconds < 0) return "Length unavailable";
+  const total = Math.floor(seconds);
+  const hours = Math.floor(total / 3600);
+  const minutes = Math.floor((total % 3600) / 60);
+  const remaining = total % 60;
+  return hours > 0
+    ? `${hours}:${String(minutes).padStart(2, "0")}:${String(remaining).padStart(2, "0")}`
+    : `${minutes}:${String(remaining).padStart(2, "0")}`;
+}
+
+export function photoThumbnailInfo(photo: Photo): string {
+  if (photo.file_type.toLowerCase() === "video") return formatVideoDuration(photo.video_duration);
+  return photo.width > 0 && photo.height > 0
+    ? `${photo.width} × ${photo.height}`
+    : "Dimensions unavailable";
 }

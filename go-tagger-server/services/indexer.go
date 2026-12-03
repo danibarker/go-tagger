@@ -304,6 +304,7 @@ func IndexFiles() {
 		return
 	}
 	defer indexingRunning.Unlock()
+	defer StartVideoDurationScan()
 	log.Println("Starting file system index with batch processing...")
 
 	resetPerfCounters()

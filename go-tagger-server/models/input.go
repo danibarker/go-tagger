@@ -26,4 +26,5 @@ type PaginationInput struct {
 	PeopleOrAnd string `form:"people_or_and,default=and"` // and or or
 	NotPeople   string `form:"not_people"`
 	Untagged    bool   `form:"untagged"`
+	Sort        string `form:"sort"`
 }

@@ -1,6 +1,7 @@
 package handlers
 
 import (
+	"errors"
 	"fmt"
 	"log"
 	"net/http"
@@ -44,12 +45,37 @@ func splitCSVTrimmed(s string) []string {
 	return out
 }
 
+func validateNamePattern(c *gin.Context, pattern string) bool {
+	if pattern == "" {
+		return true
+	}
+	var matched bool
+	if err := db.DB.Raw("SELECT '' ~ ?", pattern).Scan(&matched).Error; err != nil {
+		var state interface{ SQLState() string }
+		if errors.As(err, &state) && state.SQLState() == "2201B" {
+			c.JSON(http.StatusBadRequest, gin.H{"error": "Invalid filename regex: " + err.Error()})
+		} else {
+			c.JSON(http.StatusInternalServerError, gin.H{"error": "Could not validate filename regex"})
+		}
+		return false
+	}
+	return true
+}
+
 func HandleGetPhotos(c *gin.Context) {
 	var input models.PaginationInput
 
 	// 1. Bind Query Parameters (Page, Limit)
 	if err := c.ShouldBindQuery(&input); err != nil {
 		c.JSON(http.StatusBadRequest, gin.H{"error": "Invalid pagination parameters"})
+		return
+	}
+	if !validateNamePattern(c, input.Name) {
+		return
+	}
+	orders, err := photoSortOrders(input.Sort)
+	if err != nil {
+		c.JSON(http.StatusBadRequest, gin.H{"error": err.Error()})
 		return
 	}
 
@@ -64,7 +90,7 @@ func HandleGetPhotos(c *gin.Context) {
 	query = query.Where("marked_for_deletion = ?", false)
 	// Optional filters
 	if input.Name != "" {
-		query = query.Where("file_path LIKE ?", "%"+input.Name+"%")
+		query = query.Where("regexp_replace(photos.file_path, '^.*/', '') ~ ?", input.Name)
 	}
 	if input.FileType != "" && input.FileType != "any" {
 		query = query.Where("file_type = ?", input.FileType)
@@ -99,10 +125,7 @@ func HandleGetPhotos(c *gin.Context) {
 					Joins(fmt.Sprintf("JOIN tags %s ON %s.tag_id = %s.id AND %s.name = ?", tagAlias, alias, tagAlias, tagAlias), tag)
 			}
 		} else {
-			query = query.Joins("JOIN photo_tags ON photos.id = photo_tags.photo_id").
-				Joins("JOIN tags ON photo_tags.tag_id = tags.id").
-				Where("tags.name IN ?", tags).
-				Distinct()
+			query = query.Where("photos.id IN (SELECT pt.photo_id FROM photo_tags pt JOIN tags t ON t.id = pt.tag_id WHERE t.name IN ?)", tags)
 		}
 	} else if input.Untagged {
 		// Photos with no tags
@@ -121,10 +144,7 @@ func HandleGetPhotos(c *gin.Context) {
 					Joins(fmt.Sprintf("JOIN people %s ON %s.person_id = %s.id AND %s.name = ?", personAlias, alias, personAlias, personAlias), person)
 			}
 		} else {
-			query = query.Joins("JOIN photo_people ON photos.id = photo_people.photo_id").
-				Joins("JOIN people ON photo_people.person_id = people.id").
-				Where("people.name IN ?", people).
-				Distinct()
+			query = query.Where("photos.id IN (SELECT pp.photo_id FROM photo_people pp JOIN people p ON p.id = pp.person_id WHERE p.name IN ?)", people)
 		}
 	} else if input.Untagged {
 		// Photos with no people tags
@@ -143,14 +163,20 @@ func HandleGetPhotos(c *gin.Context) {
 			query = query.Where("photos.id NOT IN (SELECT photo_id FROM photo_people JOIN people ON photo_people.person_id = people.id WHERE people.name IN ?)", notPeopleList)
 		}
 	}
-	query.Count(&totalRows)
+	if err := query.Count(&totalRows).Error; err != nil {
+		c.JSON(http.StatusInternalServerError, gin.H{"error": "Database error counting photos"})
+		return
+	}
 
 	// 3. Fetch Paginated Data
 	// Select only the fields needed for the gallery view (faster query)
-	result := query.Select("photos.id", "photos.file_path", "photos.thumbnail_path", "photos.file_hash", "photos.width", "photos.height", "photos.file_type", "photos.taken_at").
+	query = query.Select("photos.id", "photos.file_path", "photos.thumbnail_path", "photos.file_hash", "photos.width", "photos.height", "photos.file_size", "photos.file_type", "photos.taken_at", "photos.created_at", "photos.video_duration")
+	for _, order := range orders {
+		query = query.Order(order)
+	}
+	result := query.
 		Preload("Tags").
 		Preload("People").
-		Order("photos.id asc").
 		Offset(offset).
 		Limit(input.Limit).
 		Find(&photos)
@@ -198,6 +224,9 @@ func HandleGetTrashPhotos(c *gin.Context) {
 		c.JSON(http.StatusBadRequest, gin.H{"error": "Invalid pagination parameters"})
 		return
 	}
+	if !validateNamePattern(c, input.Name) {
+		return
+	}
 
 	offset := (input.Page - 1) * input.Limit
 
@@ -209,7 +238,7 @@ func HandleGetTrashPhotos(c *gin.Context) {
 
 	// Keep the same optional filters as the main gallery so this endpoint is interchangeable.
 	if input.Name != "" {
-		query = query.Where("file_path LIKE ?", "%"+input.Name+"%")
+		query = query.Where("regexp_replace(photos.file_path, '^.*/', '') ~ ?", input.Name)
 	}
 	if input.FileType != "" && input.FileType != "any" {
 		query = query.Where("file_type = ?", input.FileType)
@@ -273,7 +302,7 @@ func HandleGetTrashPhotos(c *gin.Context) {
 
 	query.Count(&totalRows)
 
-	result := query.Select("photos.id", "photos.file_path", "photos.thumbnail_path", "photos.file_hash", "photos.width", "photos.height", "photos.file_type", "photos.taken_at").
+	result := query.Select("photos.id", "photos.file_path", "photos.thumbnail_path", "photos.file_hash", "photos.width", "photos.height", "photos.file_type", "photos.taken_at", "photos.video_duration").
 		Preload("Tags").
 		Preload("People").
 		Order("photos.id asc").

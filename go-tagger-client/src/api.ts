@@ -1,4 +1,4 @@
-import type { Photo, PhotosResponse } from "./types";
+import type { Photo, PhotosResponse, PhotoSort } from "./types";
 
 const API_BASE = import.meta.env.VITE_API_BASE ?? "";
 
@@ -38,6 +38,8 @@ export const fetchPhotos = async (
     afterTime?: string;
     untagged?: boolean;
   },
+  sorts: PhotoSort[] = [],
+  signal?: AbortSignal,
 ): Promise<PhotosResponse> => {
   const params = new URLSearchParams({
     page: String(page),
@@ -57,8 +59,9 @@ export const fetchPhotos = async (
   if (filters?.afterDate) params.append("after_date", filters.afterDate);
   if (filters?.afterTime) params.append("after_time", filters.afterTime);
   if (filters?.untagged) params.append("untagged", "true");
+  if (sorts.length) params.set("sort", sorts.map(({ field, direction }) => `${field}:${direction}`).join(","));
 
-  const res = await fetch(`${API_BASE}/api/photos?${params.toString()}`);
+  const res = await fetch(`${API_BASE}/api/photos?${params.toString()}`, { signal });
   if (!res.ok) {
     let message = "Failed to fetch photos";
     try {
@@ -71,6 +74,34 @@ export const fetchPhotos = async (
   }
 
   return (await res.json()) as PhotosResponse;
+};
+
+export type VideoDurationStatus = { running: boolean; error?: string };
+
+export const getVideoDurationStatus = async (): Promise<VideoDurationStatus> => {
+  const res = await fetch(`${API_BASE}/api/video-durations`);
+  if (!res.ok) throw new Error("Failed to check video duration scan");
+  return res.json() as Promise<VideoDurationStatus>;
+};
+
+export const retryVideoDurationScan = async (): Promise<VideoDurationStatus> => {
+  const res = await fetch(`${API_BASE}/api/video-durations`, { method: "POST" });
+  if (!res.ok) throw new Error("Failed to start video duration scan");
+  return res.json() as Promise<VideoDurationStatus>;
+};
+
+export const renamePhoto = async (hash: string, filename: string): Promise<string> => {
+  const res = await fetch(`${API_BASE}/api/photos/${encodeURIComponent(hash)}/filename`, {
+    method: "PATCH",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ filename }),
+  });
+  if (!res.ok) {
+    const body = await res.json().catch(() => ({}));
+    throw new Error(body.error ?? "Failed to rename photo");
+  }
+  const body: { file_path: string } = await res.json();
+  return body.file_path;
 };
 
 export const triggerIndexing = async (): Promise<void> => {

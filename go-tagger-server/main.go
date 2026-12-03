@@ -33,6 +33,7 @@ func main() {
 	log.Printf("THUMBNAIL_ROOT: %s", os.Getenv("THUMBNAIL_ROOT"))
 	db.Init()
 	services.InitExifTool()
+	services.StartVideoDurationScan()
 
 	if len(args) > 1 && args[1] == "index" {
 		services.IndexFiles()
@@ -84,6 +85,12 @@ func main() {
 		api.DELETE("/photos/trash/empty", handlers.HandleEmptyTrash)
 		api.DELETE("/photos/trash", handlers.HandlePermanentDeletePhotos)
 		api.GET("/photos/:hash", handlers.HandleGetPhotoByHash)
+		api.PATCH("/photos/:hash/filename", handlers.HandleRenamePhoto)
+		api.GET("/video-durations", func(c *gin.Context) { c.JSON(http.StatusOK, services.VideoDurationScanStatus()) })
+		api.POST("/video-durations", func(c *gin.Context) {
+			services.StartVideoDurationScan()
+			c.JSON(http.StatusAccepted, services.VideoDurationScanStatus())
+		})
 		api.DELETE("/photos", handlers.HandleDeletePhotos)
 		api.POST("/index", handlers.HandleIndexing)
 		api.PATCH("/index", handlers.HandleUpdateIndexing)

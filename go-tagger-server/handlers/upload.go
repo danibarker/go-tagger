@@ -229,6 +229,7 @@ func HandleUploadPhotos(c *gin.Context) {
 		}(photosToWrite)
 	}
 
+	services.StartVideoDurationScan()
 	c.JSON(http.StatusOK, gin.H{
 		"uploaded": uploaded,
 		"skipped":  skipped,

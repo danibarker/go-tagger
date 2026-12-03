@@ -1,4 +1,4 @@
-import { Show, createSignal, createEffect, onCleanup } from "solid-js";
+import { Show, createSignal, createEffect, onCleanup, onMount } from "solid-js";
 import { Portal } from "solid-js/web";
 import { Gallery } from "../components/Gallery";
 import {
@@ -14,12 +14,16 @@ import {
   restorePhotos,
   batchUpdatePhotoTags,
   batchUpdatePhotoPeople,
+  getVideoDurationStatus,
+  retryVideoDurationScan,
 } from "../api";
-import type { MetadataSnapshot } from "../api";
-import type { Photo } from "../types";
+import type { MetadataSnapshot, VideoDurationStatus } from "../api";
+import type { Photo, PhotoSort } from "../types";
 import { metadataUndoChanges, photoRangeIds, savedSelectionOnPage } from "../galleryActions";
 import { FilterPanel } from "../components/FilterPanel";
 import { BatchTaggingPanel } from "../components/BatchTaggingPanel";
+import { SortingPanel } from "../components/SortingPanel";
+import { FloatingSurface } from "../components/FloatingSurface";
 import { PageControls } from "../components/PageControls";
 import { PhotoViewerModal } from "./PhotoViewerModal";
 import { AppHeader } from "../components/AppHeader";
@@ -202,7 +206,11 @@ export function GalleryPage() {
         // If photos fell out of the active filter, backfill in background.
         // This must happen *after* the server mutation completes, otherwise
         // a "show untagged" refresh can bring the photo right back.
-        if (droppedFromFilter) {
+        if (droppedFromFilter || sorts().some((sort) =>
+          change.entity === "tags"
+            ? sort.field === "tags" || sort.field === "tag_count"
+            : sort.field === "people",
+        )) {
           setRefreshPhotos((v) => !v);
         }
       },
@@ -320,8 +328,8 @@ export function GalleryPage() {
   const [limit, setLimit] = createSignal(50);
 
   // Tagging states
-  const [tagInput, setTagInput] = createSignal("");
-  const [peopleInput, setPeopleInput] = createSignal("");
+  const [sorts, setSorts] = createSignal<PhotoSort[]>([]);
+  const [durationStatus, setDurationStatus] = createSignal<VideoDurationStatus>({ running: true });
   const [selectedIds, setSelectedIdsRaw] = createSignal<Set<number>>(new Set());
   const [savedSelection, setSavedSelection] = createSignal<Set<number> | null>(null);
   type UndoAction = { label: string; undo: () => Promise<void> };
@@ -387,7 +395,6 @@ export function GalleryPage() {
     null,
   );
   const [showFilterPanel, setShowFilterPanel] = createSignal(false);
-  const [showBatchPanel, setShowBatchPanel] = createSignal(false);
   const [perfMonitoring, setPerfMonitoringState] = createSignal(true);
   // Photo data, loading state, and pagination info will come from FilterPanel
   const [photos, setPhotos] = createSignal<Photo[]>([]);
@@ -702,14 +709,6 @@ export function GalleryPage() {
     downloadPhotos(photos().filter((p) => selectedIds().has(p.ID) && !pendingDeletedIds().has(p.ID)));
   };
 
-  const placeFloating = (element: HTMLElement, x: number, y: number) => {
-    requestAnimationFrame(() => {
-      const rect = element.getBoundingClientRect();
-      element.style.left = `${Math.max(8, Math.min(x, window.innerWidth - rect.width - 8))}px`;
-      element.style.top = `${Math.max(8, Math.min(y, window.innerHeight - rect.height - 8))}px`;
-    });
-  };
-
   const openTagEditor = (single: boolean) => {
     const menu = contextMenu();
     if (!menu) return;
@@ -724,10 +723,14 @@ export function GalleryPage() {
     setContextMenu(null);
   };
 
-  const selectRangeFromMenu = (above: boolean) => {
+  const selectRangeFromMenu = (above: boolean, select = true) => {
     const menu = contextMenu();
     if (!menu) return;
-    selectMultiple(photoRangeIds(photos(), menu.index, above, pendingDeletedIds()));
+    const index = photos().findIndex((photo) => photo.ID === menu.id);
+    if (index < 0) return;
+    const ids = photoRangeIds(photos(), index, above, pendingDeletedIds());
+    if (select) selectMultiple(ids);
+    else unselectMultiple(ids);
   };
 
   createEffect(() => {
@@ -757,6 +760,37 @@ export function GalleryPage() {
 
   // Refresh trigger for FilterPanel
   const [refreshPhotos, setRefreshPhotos] = createSignal(false);
+
+  onMount(() => {
+    let disposed = false;
+    let timer: number | undefined;
+    const check = async () => {
+      try {
+        const status = await getVideoDurationStatus();
+        if (disposed) return;
+        const wasRunning = durationStatus().running;
+        setDurationStatus(status);
+        if (wasRunning && !status.running) setRefreshPhotos((value) => !value);
+      } catch (error) {
+        if (disposed) return;
+        setDurationStatus({ running: false, error: error instanceof Error ? error.message : String(error) });
+      }
+      if (!disposed) timer = window.setTimeout(check, 3000);
+    };
+    void check();
+    onCleanup(() => {
+      disposed = true;
+      if (timer !== undefined) window.clearTimeout(timer);
+    });
+  });
+
+  const retryDurations = async () => {
+    try {
+      setDurationStatus(await retryVideoDurationScan());
+    } catch (error) {
+      pushToast({ kind: "error", message: error instanceof Error ? error.message : String(error) });
+    }
+  };
 
   // Debounced refresh: avoids repeated fetches (and resulting grid reflow)
   // when deleting multiple photos quickly.
@@ -884,14 +918,6 @@ export function GalleryPage() {
       setShowFilterPanel(!showFilterPanel());
     }
   };
-  const toggleBatchPanel = () => {
-    const panel = document.getElementById("batch-tagging-panel");
-    if (panel) {
-      panel.classList.toggle("panel--open");
-      setShowBatchPanel(!showBatchPanel());
-    }
-  };
-
   return (
     <main class="app-shell">
       <ConfirmModal
@@ -929,6 +955,7 @@ export function GalleryPage() {
         setPhotosLoading={setPhotosLoading}
         setTotalPages={setTotalPages}
         refreshPhotos={refreshPhotos}
+        sorts={sorts}
         onFilterChange={(filters) =>
           setActiveFilters({
             tags: filters.tags,
@@ -942,19 +969,18 @@ export function GalleryPage() {
         }
       />
 
-      <BatchTaggingPanel
-        selectedPhotoIds={() => Array.from(selectedIds())}
-        selectedPhotos={() => photos().filter((p) => selectedIds().has(p.ID))}
-        onApplyChanges={handleApplyBatchChanges}
-        tagInput={tagInput}
-        setTagInput={setTagInput}
-        peopleInput={peopleInput}
-        setPeopleInput={setPeopleInput}
-        onClearSelection={() => setSelectedIdsRaw(new Set<number>())}
-        busy={mutationBusy}
-        onBusyChange={setMutationBusy}
-        showBatchPanel={showBatchPanel}
-        toggleBatchPanel={toggleBatchPanel}
+      <SortingPanel
+        sorts={sorts}
+        durationStatus={durationStatus}
+        onRetryDuration={() => void retryDurations()}
+        onChange={(next) => {
+          setLastClickedIndex(null);
+          setFocusedIndex(null);
+          setFocusAnchorIndex(null);
+          setFocusedIds(new Set<number>());
+          setCurrentPage(1);
+          setSorts(next);
+        }}
       />
 
       <section class="panel panel--open">
@@ -1031,14 +1057,13 @@ export function GalleryPage() {
       <Portal>
         <Show when={contextMenu()}>
           {(menu) => (
-            <div
+            <FloatingSurface
               class="photo-context-menu"
               role="menu"
-              aria-label="Photo actions"
-              ref={(element) => {
-                placeFloating(element, menu().x, menu().y);
-                requestAnimationFrame(() => element.querySelector<HTMLButtonElement>("button:not(:disabled)")?.focus());
-              }}
+              ariaLabel="Photo actions"
+              x={menu().x}
+              y={menu().y}
+              focusFirst
               onKeyDown={(event) => {
                 if (event.key !== "ArrowDown" && event.key !== "ArrowUp") return;
                 event.preventDefault();
@@ -1051,6 +1076,8 @@ export function GalleryPage() {
               <button role="menuitem" onClick={() => { unselectAllOnPage(); setContextMenu(null); }}>Unselect All</button>
               <button role="menuitem" onClick={() => { selectRangeFromMenu(true); setContextMenu(null); }}>Select All Above</button>
               <button role="menuitem" onClick={() => { selectRangeFromMenu(false); setContextMenu(null); }}>Select All Below</button>
+              <button role="menuitem" onClick={() => { selectRangeFromMenu(true, false); setContextMenu(null); }}>Unselect All Above</button>
+              <button role="menuitem" onClick={() => { selectRangeFromMenu(false, false); setContextMenu(null); }}>Unselect All Below</button>
               <hr />
               <button role="menuitem" disabled={!selectedIds().size} onClick={() => { handleDownloadSelected(); setContextMenu(null); }}>Download Selected</button>
               <button role="menuitem" onClick={() => {
@@ -1074,14 +1101,15 @@ export function GalleryPage() {
               <hr />
               <button role="menuitem" disabled={!selectedIds().size || mutationBusy()} onClick={() => openTagEditor(false)}>Tag Selected</button>
               <button role="menuitem" disabled={mutationBusy()} onClick={() => openTagEditor(true)}>Tag Photo</button>
-            </div>
+            </FloatingSurface>
           )}
         </Show>
         <Show when={tagEditor()}>
           {(editor) => (
-            <div
+            <FloatingSurface
               class="floating-tag-editor"
-              ref={(element) => placeFloating(element, editor().x, editor().y)}
+              x={editor().x}
+              y={editor().y}
             >
               <BatchTaggingPanel
                 floating
@@ -1099,7 +1127,7 @@ export function GalleryPage() {
                 showBatchPanel={() => true}
                 toggleBatchPanel={() => setTagEditor(null)}
               />
-            </div>
+            </FloatingSurface>
           )}
         </Show>
       </Portal>
@@ -1110,6 +1138,10 @@ export function GalleryPage() {
           hash={viewerHash()!}
           isVideo={isVideo()}
           loading={mediaLoading()}
+          onPhotoRenamed={(hash, filename) => {
+            setPhotos((items) => items.map((photo) => photo.file_hash === hash ? { ...photo, file_path: filename } : photo));
+            setRefreshPhotos((value) => !value);
+          }}
         />
       </Show>
     </main>

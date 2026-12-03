@@ -1,4 +1,5 @@
 import type { Photo } from "../types";
+import { photoThumbnailInfo } from "../galleryActions";
 
 const API_BASE = import.meta.env.VITE_API_BASE ?? "http://localhost:8080";
 
@@ -82,9 +83,7 @@ export function TrashPhotoCard(props: TrashPhotoCardProps) {
 
       <div class="gallery__meta">
         <span>
-          {props.photo.taken_at
-            ? new Date(props.photo.taken_at).toLocaleString()
-            : "Unknown date"}
+          {photoThumbnailInfo(props.photo)}
         </span>
         <span>{props.photo.file_type.toUpperCase()}</span>
       </div>

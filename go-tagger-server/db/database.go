@@ -49,6 +49,8 @@ func Init() {
 	}
 
 	// Automatically migrate core models and join tables
-	DB.AutoMigrate(&models.Photo{}, &models.Tag{}, &models.Person{})
+	if err := DB.AutoMigrate(&models.Photo{}, &models.Tag{}, &models.Person{}); err != nil {
+		log.Fatalf("Failed to migrate database schema: %v", err)
+	}
 	log.Println("Database connection successful and schema migrated.")
 }

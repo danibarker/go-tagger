@@ -1,5 +1,7 @@
-import { createSignal, createEffect } from "solid-js";
+import { createSignal, createEffect, onCleanup } from "solid-js";
 import type { Setter, Accessor } from "solid-js";
+import type { PhotoSort } from "../types";
+import { useToast } from "./ToastProvider";
 import { fetchPhotos } from "../api";
 import { getTopTags, getTopPeople } from "../api";
 import { getTagSuggestions, getPeopleSuggestions } from "../api";
@@ -17,6 +19,7 @@ interface FilterPanelProps {
   setPhotosLoading: Setter<boolean>;
   setTotalPages: Setter<number>;
   refreshPhotos: Accessor<boolean>;
+  sorts: Accessor<PhotoSort[]>;
   onFilterChange?: (filters: {
     tags: string;
     tagsLogic: string;
@@ -45,8 +48,10 @@ export function FilterPanel({
   setPhotosLoading,
   setTotalPages,
   refreshPhotos,
+  sorts,
   onFilterChange,
 }: FilterPanelProps) {
+  const { pushToast } = useToast();
   const reconcilePhotosById = (prev: any[], next: any[]): any[] => {
     if (!Array.isArray(prev) || prev.length === 0) return next;
     if (!Array.isArray(next) || next.length === 0) return [];
@@ -87,12 +92,20 @@ export function FilterPanel({
   const [peopleLogic, setPeopleLogic] = createSignal("and");
   const [notPeople, setNotPeople] = createSignal("");
   const [searchName, setSearchName] = createSignal("");
+  const [namePattern, setNamePattern] = createSignal("");
+  const [nameError, setNameError] = createSignal("");
   const [fileType, setFileType] = createSignal("any");
   const [beforeDate, setBeforeDate] = createSignal("");
   const [beforeTime, setBeforeTime] = createSignal("");
   const [afterDate, setAfterDate] = createSignal("");
   const [afterTime, setAfterTime] = createSignal("");
   const [showUntagged, setShowUntagged] = createSignal(false);
+
+  createEffect(() => {
+    const value = searchName();
+    const timer = window.setTimeout(() => setNamePattern(value), 300);
+    onCleanup(() => window.clearTimeout(timer));
+  });
 
   // Let the page know what filters are active (used for optimistic updates).
   createEffect(() => {
@@ -117,6 +130,9 @@ export function FilterPanel({
   createEffect(() => {
     // Access refreshPhotos to make this effect reactive to it
     refreshPhotos();
+    const requestedName = namePattern();
+    const controller = new AbortController();
+    onCleanup(() => controller.abort());
 
     setPhotosLoading(true);
     fetchPhotos(page(), limit(), {
@@ -126,15 +142,17 @@ export function FilterPanel({
       people: searchPeople() || undefined,
       peopleOrAnd: peopleLogic(),
       notPeople: notPeople() || undefined,
-      name: searchName() || undefined,
+      name: requestedName || undefined,
       fileType: fileType() !== "any" ? fileType() : undefined,
       beforeDate: beforeDate() || undefined,
       beforeTime: beforeTime() || undefined,
       afterDate: afterDate() || undefined,
       afterTime: afterTime() || undefined,
       untagged: showUntagged() || undefined,
-    })
+    }, sorts(), controller.signal)
       .then((result) => {
+        if (controller.signal.aborted) return;
+        setNameError("");
         const total = result.total ?? 0;
         const pages = total > 0 ? Math.ceil(total / limit()) : 1;
         setTotalPages(pages);
@@ -151,15 +169,24 @@ export function FilterPanel({
         setPhotos((prev) => reconcilePhotosById(prev, result.data ?? []));
         setPhotosLoading(false);
       })
-      .catch(() => {
+      .catch((error) => {
+        if (controller.signal.aborted) return;
+        const message = error instanceof Error ? error.message : String(error);
+        if (message.startsWith("Invalid filename regex:")) {
+          setNameError(message);
+          setPhotosLoading(false);
+          return;
+        }
         setPhotos([]);
         setTotalPages(1);
         setPhotosLoading(false);
+        pushToast({ kind: "error", message: `Failed to load photos: ${message}` });
       });
   });
 
   const handleSearch = () => {
     setPage(1);
+    setNamePattern(searchName());
   };
   const handleClear = () => {
     setSearchTags("");
@@ -169,6 +196,8 @@ export function FilterPanel({
     setPeopleLogic("and");
     setNotPeople("");
     setSearchName("");
+    setNamePattern("");
+    setNameError("");
     setFileType("any");
     setBeforeDate("");
     setBeforeTime("");
@@ -270,14 +299,20 @@ export function FilterPanel({
           />
         </div>
         <div class="field-group">
-          <label for="search-name">Search by name</label>
+          <label for="search-name">Search filename (regex)</label>
           <input
             id="search-name"
             type="text"
-            placeholder="vacation_2024"
+            placeholder={"vacation.*\\.jpg$"}
             value={searchName()}
-            onInput={(event) => setSearchName(event.currentTarget.value)}
+            aria-invalid={!!nameError()}
+            aria-describedby={nameError() ? "search-name-error" : undefined}
+            onInput={(event) => {
+              setSearchName(event.currentTarget.value);
+              setNameError("");
+            }}
           />
+          {nameError() && <span id="search-name-error" role="alert">{nameError()}</span>}
         </div>
         <div class="field-group">
           <label for="file-type">File type</label>
