@@ -508,9 +508,7 @@ func HandleGetPhotoByHash(c *gin.Context) {
 		return
 	}
 
-	// Extract just the filename from the full path
-	photo.FilePath = filepath.Base(photo.FilePath)
-
+	photo.FilePath = services.ResolvePhotoPath(photo.FilePath)
 	c.JSON(http.StatusOK, photo)
 }
 

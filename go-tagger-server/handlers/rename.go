@@ -57,7 +57,7 @@ func HandleRenamePhoto(c *gin.Context) {
 		return
 	}
 	if oldName == input.Filename {
-		c.JSON(http.StatusOK, gin.H{"file_path": oldName})
+		c.JSON(http.StatusOK, gin.H{"file_path": services.ResolvePhotoPath(photo.FilePath)})
 		return
 	}
 
@@ -105,5 +105,5 @@ func HandleRenamePhoto(c *gin.Context) {
 		c.JSON(http.StatusInternalServerError, gin.H{"error": "Database commit failed; original filename restored"})
 		return
 	}
-	c.JSON(http.StatusOK, gin.H{"file_path": input.Filename})
+	c.JSON(http.StatusOK, gin.H{"file_path": newPath})
 }

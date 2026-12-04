@@ -18,8 +18,9 @@ type VideoDurationStatus struct {
 
 var durationScan struct {
 	sync.Mutex
-	status VideoDurationStatus
-	again  bool
+	status             VideoDurationStatus
+	again              bool
+	initialScanStarted bool
 }
 
 func VideoDurationScanStatus() VideoDurationStatus {
@@ -36,16 +37,22 @@ func StartVideoDurationScan() {
 		return
 	}
 	durationScan.status = VideoDurationStatus{Running: true}
+	recheckMissing := !durationScan.initialScanStarted
+	durationScan.initialScanStarted = true
 	durationScan.Unlock()
 
 	go func() {
 		for {
-			err := scanVideoDurations()
+			err := scanVideoDurations(recheckMissing)
 			durationScan.Lock()
 			if err != nil {
 				log.Printf("Video duration scan failed: %v", err)
 				durationScan.status = VideoDurationStatus{Error: err.Error()}
+				if recheckMissing {
+					durationScan.initialScanStarted = false
+				}
 			} else if durationScan.again {
+				recheckMissing = false
 				durationScan.again = false
 				durationScan.Unlock()
 				continue
@@ -59,15 +66,19 @@ func StartVideoDurationScan() {
 	}()
 }
 
-func scanVideoDurations() error {
+func scanVideoDurations(recheckMissing bool) error {
+	condition := "duration_scanned = ?"
+	if recheckMissing {
+		condition = "(duration_scanned = ? OR video_duration IS NULL)"
+	}
 	var count int64
-	if err := db.DB.Model(&models.Photo{}).Where("file_type = ? AND duration_scanned = ?", "video", false).Count(&count).Error; err != nil {
+	if err := db.DB.Model(&models.Photo{}).Where("file_type = ? AND "+condition, "video", false).Count(&count).Error; err != nil {
 		return err
 	}
 	if count == 0 {
 		return nil
 	}
-	et, err := exiftool.NewExiftool(exiftool.NoPrintConversion(), exiftool.Buffer(make([]byte, 64*1024), 100*1024*1024))
+	et, err := exiftool.NewExiftool(exiftool.NoPrintConversion(), exiftool.Api("LargeFileSupport=1"), exiftool.Buffer(make([]byte, 64*1024), 100*1024*1024))
 	if err != nil {
 		return fmt.Errorf("start ExifTool: %w", err)
 	}
@@ -81,7 +92,7 @@ func scanVideoDurations() error {
 	failures := 0
 	for {
 		var photos []models.Photo
-		if err := db.DB.Select("id", "file_path").Where("file_type = ? AND duration_scanned = ? AND id > ?", "video", false, lastID).Order("id ASC").Limit(100).Find(&photos).Error; err != nil {
+		if err := db.DB.Select("id", "file_path").Where("file_type = ? AND "+condition+" AND id > ?", "video", false, lastID).Order("id ASC").Limit(100).Find(&photos).Error; err != nil {
 			return err
 		}
 		if len(photos) == 0 {

@@ -53,7 +53,7 @@ export function PhotoViewerModal(props: {
     setSavingFilename(true);
     try {
       const updated = await renamePhoto(hash, filename());
-      props.onPhotoRenamed(hash, updated);
+      props.onPhotoRenamed(hash, getFileName(updated));
       if (props.hash === hash) {
         setPhoto((current) => current ? { ...current, file_path: updated } : current);
         setEditingFilename(false);

@@ -53,6 +53,7 @@ func TestGallerySortingRenamingAndVideoDuration(t *testing.T) {
 	gin.SetMode(gin.TestMode)
 	router := gin.New()
 	router.GET("/api/photos", HandleGetPhotos)
+	router.GET("/api/photos/:hash", HandleGetPhotoByHash)
 	router.PATCH("/api/photos/:hash/filename", HandleRenamePhoto)
 
 	nature := models.Tag{Name: "nature"}
@@ -71,9 +72,12 @@ func TestGallerySortingRenamingAndVideoDuration(t *testing.T) {
 	photos := []models.Photo{
 		{FilePath: "a.jpg", FileHash: "hash-a", FileType: "image", Width: 100, Height: 200, FileSize: 10, TakenAt: time.Date(2023, 1, 1, 0, 0, 0, 0, time.UTC), Tags: []models.Tag{nature}, People: []models.Person{zoe}},
 		{FilePath: "b.jpg", FileHash: "hash-b", FileType: "image", Width: 50, Height: 100, FileSize: 20, TakenAt: time.Date(2020, 1, 1, 0, 0, 0, 0, time.UTC), Tags: []models.Tag{nature, snow}, People: []models.Person{amy}},
-		{FilePath: "c.jpg", FileHash: "hash-c", FileType: "image", Width: 200, Height: 200, FileSize: 30, TakenAt: time.Date(2020, 1, 1, 0, 0, 0, 0, time.UTC)},
+		{FilePath: "nested/c.jpg", FileHash: "hash-c", FileType: "image", Width: 200, Height: 200, FileSize: 30, TakenAt: time.Date(2020, 1, 1, 0, 0, 0, 0, time.UTC)},
 	}
 	for i := range photos {
+		if err := os.MkdirAll(filepath.Dir(filepath.Join(services.PhotoRoot, photos[i].FilePath)), 0700); err != nil {
+			t.Fatal(err)
+		}
 		if err := os.WriteFile(filepath.Join(services.PhotoRoot, photos[i].FilePath), []byte(photos[i].FileHash), 0600); err != nil {
 			t.Fatal(err)
 		}
@@ -134,6 +138,20 @@ func TestGallerySortingRenamingAndVideoDuration(t *testing.T) {
 	if rec.Code != http.StatusBadRequest {
 		t.Fatalf("invalid regex was not rejected: %d", rec.Code)
 	}
+	rec = httptest.NewRecorder()
+	router.ServeHTTP(rec, httptest.NewRequest(http.MethodGet, "/api/photos/hash-c", nil))
+	var detail models.Photo
+	if rec.Code != http.StatusOK || json.Unmarshal(rec.Body.Bytes(), &detail) != nil || detail.FilePath != filepath.Join(services.PhotoRoot, "nested/c.jpg") {
+		t.Fatalf("photo detail path: %d %s", rec.Code, rec.Body.String())
+	}
+	rec = httptest.NewRecorder()
+	router.ServeHTTP(rec, httptest.NewRequest(http.MethodPatch, "/api/photos/hash-c/filename", strings.NewReader(`{"filename":"renamed-c.jpg"}`)))
+	var renameResult struct {
+		FilePath string `json:"file_path"`
+	}
+	if rec.Code != http.StatusOK || json.Unmarshal(rec.Body.Bytes(), &renameResult) != nil || renameResult.FilePath != filepath.Join(services.PhotoRoot, "nested/renamed-c.jpg") {
+		t.Fatalf("nested rename path: %d %s", rec.Code, rec.Body.String())
+	}
 	rename := func(name string) *httptest.ResponseRecorder {
 		t.Helper()
 		body, _ := json.Marshal(map[string]string{"filename": name})
@@ -173,7 +191,7 @@ func TestGallerySortingRenamingAndVideoDuration(t *testing.T) {
 	if output, err := cmd.CombinedOutput(); err != nil {
 		t.Fatalf("create video: %v: %s", err, output)
 	}
-	video := models.Photo{FilePath: "video.mp4", FileHash: "hash-video", FileType: "video", Width: 32, Height: 32}
+	video := models.Photo{FilePath: "video.mp4", FileHash: "hash-video", FileType: "video", Width: 32, Height: 32, DurationScanned: true}
 	if err := testDB.Create(&video).Error; err != nil {
 		t.Fatal(err)
 	}

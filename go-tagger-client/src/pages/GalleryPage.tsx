@@ -1,4 +1,4 @@
-import { Show, createSignal, createEffect, onCleanup, onMount } from "solid-js";
+import { Show, batch, createSignal, createEffect, on, onCleanup, onMount } from "solid-js";
 import { Portal } from "solid-js/web";
 import { Gallery } from "../components/Gallery";
 import {
@@ -183,7 +183,10 @@ export function GalleryPage() {
     });
 
     return {
-      rollback: () => setPhotos(() => prevPhotos),
+      rollback: () => batch(() => {
+        setPhotos(() => prevPhotos);
+        setSelectedIdsRaw(previousSelection);
+      }),
       commit: (previous: MetadataSnapshot[]) => {
         const remaining = metadataUndoChanges(previous, change.add, change.remove);
         if (remaining.length) {
@@ -347,7 +350,8 @@ export function GalleryPage() {
     pushUndo({
       label: "selection",
       undo: async () => {
-        setSelectedIdsRaw(new Set([...before].filter((id) => !pendingDeletedIds().has(id))));
+        const available = photos().filter((photo) => !pendingDeletedIds().has(photo.ID)).map((photo) => photo.ID);
+        setSelectedIdsRaw(savedSelectionOnPage(before, available));
       },
     });
   };
@@ -404,6 +408,14 @@ export function GalleryPage() {
   const [pendingDeletedIds, setPendingDeletedIds] = createSignal<Set<number>>(
     new Set(),
   );
+
+  createEffect(on(photos, (currentPhotos) => {
+    const available = currentPhotos.map((photo) => photo.ID);
+    setSelectedIdsRaw((previous) => {
+      const current = savedSelectionOnPage(previous, available);
+      return current.size === previous.size ? previous : current;
+    });
+  }));
 
   const markPendingDeleteIds = (ids: number[]) => {
     setPendingDeletedIds((prev) => {
