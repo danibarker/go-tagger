@@ -199,7 +199,7 @@ export function PhotoViewerModal(props: {
                     <small>The file extension must stay the same.</small>
                     <div class="filename-actions">
                       <button type="submit" class="primary" disabled={savingFilename()}>Save</button>
-                      <button type="button" class="ghost" disabled={savingFilename()} onClick={() => setEditingFilename(false)}>Cancel</button>
+                      <button type="button" class="cancel" disabled={savingFilename()} onClick={() => setEditingFilename(false)}>Cancel</button>
                     </div>
                   </form>
                 </Show>

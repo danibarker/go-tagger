@@ -18,7 +18,7 @@ export function ConfirmModal(props: ConfirmModalProps) {
           <h3 class="modal__title">{props.title}</h3>
           <p class="modal__message">{props.message}</p>
           <div class="modal__actions">
-            <button type="button" class="ghost" onClick={props.onClose}>
+            <button type="button" class="cancel" onClick={props.onClose}>
               {props.cancelLabel ?? "Cancel"}
             </button>
             <button type="button" class="primary" onClick={props.onConfirm}>

@@ -17,10 +17,12 @@ export function TopNav() {
 
   return (
     <nav class="top-nav">
-      <div class="top-nav__brand">Go Tagger</div>
-      <div class="top-nav__links">
+      <div class="top-nav__brand">
+        Go Tagger
         <span class="top-nav__gallery">{activeGallery()}</span>
-        <button type="button" onClick={unload}>Unload Gallery</button>
+      </div>
+      <div class="top-nav__links">
+        <button class="top-nav__unload" type="button" onClick={unload}>Unload Gallery</button>
         <A href="/" classList={{ "is-active": location.pathname === "/" }}>
           Gallery
         </A>

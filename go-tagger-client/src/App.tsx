@@ -81,7 +81,7 @@ function App() {
             <section>
               <div class="gallery-picker__heading">
                 <h2>Existing Galleries</h2>
-                <button type="button" onClick={() => setCreating(true)}>New Gallery</button>
+                <button class="gallery-picker__new" type="button" onClick={() => setCreating(true)}>New Gallery</button>
               </div>
               <div class="gallery-picker__list">
                 <Show when={galleries().length} fallback={<p>No galleries yet. Create one to get started.</p>}>
@@ -98,12 +98,14 @@ function App() {
             <section>
               <h2>New Gallery</h2>
               <form class="gallery-picker__form" onSubmit={create}>
-                <label>Path to images<input required value={photoRoot()} onInput={(event) => setPhotoRoot(event.currentTarget.value)} placeholder="/absolute/path/to/photos" /></label>
-                <label>Path to thumbnails<input required value={thumbnailRoot()} onInput={(event) => setThumbnailRoot(event.currentTarget.value)} placeholder="/absolute/path/to/thumbnails" /></label>
-                <label>Gallery name (database name)<input required value={name()} onInput={(event) => setName(event.currentTarget.value)} /></label>
-                <div class="gallery-picker__actions">
-                  <button type="button" disabled={busy()} onClick={() => { setCreating(false); setError(""); }}>Cancel</button>
-                  <button type="submit" disabled={busy()}>{busy() ? "Creating..." : "Create Gallery"}</button>
+                <label>Path to images<input type="text" required value={photoRoot()} onInput={(event) => setPhotoRoot(event.currentTarget.value)} placeholder="/absolute/path/to/photos" /></label>
+                <label>Path to thumbnails<input type="text" required value={thumbnailRoot()} onInput={(event) => setThumbnailRoot(event.currentTarget.value)} placeholder="/absolute/path/to/thumbnails" /></label>
+                <div class="gallery-picker__form-bottom">
+                  <label>Gallery name (database name)<input type="text" required value={name()} onInput={(event) => setName(event.currentTarget.value)} /></label>
+                  <div class="gallery-picker__actions">
+                    <button class="cancel" type="button" disabled={busy()} onClick={() => { setCreating(false); setError(""); }}>Cancel</button>
+                    <button class="success" type="submit" disabled={busy()}>{busy() ? "Creating..." : "Create Gallery"}</button>
+                  </div>
                 </div>
               </form>
             </section>

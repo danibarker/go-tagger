@@ -2,6 +2,51 @@ main {
   width: 100%;
 }
 
+button {
+  border: 0;
+  border-radius: 999px;
+  padding: 0.5rem 1rem;
+  background: var(--color-accent-soft-strong);
+  color: var(--color-accent-text);
+  font: inherit;
+  font-size: 0.9rem;
+  font-weight: 600;
+  line-height: 1.25;
+  cursor: pointer;
+  transition: filter 0.15s ease, opacity 0.15s ease;
+}
+
+button:not(:disabled):hover {
+  filter: brightness(1.1);
+}
+
+button:disabled {
+  opacity: 0.5;
+  cursor: not-allowed;
+}
+
+button:focus-visible,
+.top-nav__links a:focus-visible {
+  outline: 2px solid var(--color-accent);
+  outline-offset: 3px;
+}
+
+button.cancel {
+  background: #a51d18;
+  color: #fff;
+}
+
+button.success {
+  background: #3f7c12;
+  color: #fff;
+}
+
+button.danger-outline {
+  border: 1px solid var(--color-danger);
+  background: var(--color-surface);
+  color: var(--color-danger);
+}
+
 .gallery-picker {
   align-items: stretch;
 }
@@ -24,6 +69,15 @@ main {
   display: flex;
   flex-wrap: wrap;
   gap: 1rem;
+  background: #2f6662;
+  border-color: #8dbdb8;
+  border-radius: 28px;
+  color: #fff;
+}
+
+button.gallery-picker__new {
+  background: #327c7a;
+  color: #fff;
 }
 
 .gallery-picker__card {
@@ -31,6 +85,8 @@ main {
   overflow: hidden;
   width: 200px;
   aspect-ratio: 1;
+  padding: 0;
+  border-radius: 24px;
   background: var(--color-gallery-bg);
   color: #fff;
   font-size: 1.4rem;
@@ -56,14 +112,32 @@ main {
   max-width: 650px;
 }
 
+.gallery-picker__form-bottom {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  gap: 1rem;
+  align-items: end;
+}
+
+.gallery-picker__actions button {
+  min-width: 8rem;
+}
+
 .gallery-picker__form label {
   display: grid;
   gap: 0.25rem;
 }
 
-.gallery-picker__form input {
+.gallery-picker__form input[type="text"] {
   width: 100%;
   box-sizing: border-box;
+  border-color: #323844;
+  background: #a8abb1;
+  color: #111827;
+}
+
+.gallery-picker__form input::placeholder {
+  color: #4b5563;
 }
 
 .gallery-picker__error {
@@ -71,7 +145,11 @@ main {
 }
 
 .top-nav__gallery {
+  display: block;
   color: var(--color-text-muted);
+  font-size: 0.8rem;
+  font-weight: 500;
+  overflow-wrap: anywhere;
 }
 
 .app-shell {
@@ -95,6 +173,7 @@ main {
   display: flex;
   align-items: center;
   justify-content: space-between;
+  gap: 1rem;
   padding: 0.75rem 1rem;
   border-radius: 999px;
   background: var(--color-surface-glass);
@@ -107,20 +186,37 @@ main {
 }
 
 .top-nav__links {
-  display: flex;
-  flex-wrap: wrap;
-  justify-content: flex-end;
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  width: min(100%, 40rem);
+  min-width: 0;
   gap: 0.5rem;
+}
+
+.top-nav__links a,
+.top-nav__links .top-nav__unload {
+  display: flex;
   align-items: center;
+  justify-content: center;
+  width: 100%;
+  min-height: 2.75rem;
+  padding: 0.5rem;
+  border-radius: 999px;
+  font-size: 0.9rem;
+  font-weight: 600;
+  line-height: 1.25;
+  text-align: center;
 }
 
 .top-nav__links a {
   text-decoration: none;
   color: var(--color-text-strong);
-  font-weight: 600;
-  padding: 0.35rem 0.9rem;
-  border-radius: 999px;
   background: var(--color-nav-link-bg);
+}
+
+.top-nav__links .top-nav__unload {
+  background: #ff9f3f;
+  color: #24160a;
 }
 
 .top-nav__links a.is-active {
@@ -272,24 +368,20 @@ input[type="text"]:focus {
 }
 
 button.primary {
-  padding: 0.75rem 1.5rem;
-  border-radius: 999px;
-  border: none;
   background: linear-gradient(
     120deg,
     var(--color-accent-gradient-start),
     var(--color-accent-gradient-end)
   );
   color: var(--color-text-on-dark);
-  font-weight: 600;
-  cursor: pointer;
   transition:
     transform 0.1s ease,
-    opacity 0.2s ease;
+    opacity 0.2s ease,
+    filter 0.15s ease;
 }
 
 button.primary:disabled {
-  opacity: 0.6;
+  opacity: 0.5;
   cursor: not-allowed;
 }
 
@@ -298,13 +390,8 @@ button.primary:not(:disabled):active {
 }
 
 button.ghost {
-  border: none;
-  border-radius: 999px;
-  padding: 0.35rem 0.9rem;
   background: var(--color-accent-soft);
   color: var(--color-accent-text);
-  font-weight: 600;
-  cursor: pointer;
 }
 
 button.ghost:disabled {
@@ -386,6 +473,14 @@ button.ghost:disabled {
   transition:
     transform 0.15s ease,
     box-shadow 0.15s ease;
+}
+
+.gallery__item > button {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 0;
+  line-height: 1;
 }
 
 .gallery__item.is-focused {
@@ -492,7 +587,7 @@ button.ghost:disabled {
 
 .photo-viewer__close {
   padding: 0.5rem 1rem;
-  border-radius: 8px;
+  border-radius: 999px;
   border: none;
   background: var(--color-danger-soft);
   color: var(--color-danger-text-soft);
@@ -600,6 +695,11 @@ button.ghost:disabled {
   align-items: center;
 }
 
+.panel__header-actions button {
+  padding: 0.15rem 0.5rem;
+  font-size: 0.75rem;
+}
+
 @media (max-width: 640px) {
   .app-shell {
     padding: 1.25rem 1rem 2rem;
@@ -607,6 +707,24 @@ button.ghost:disabled {
 
   .tag-form {
     grid-template-columns: 1fr;
+  }
+
+  .top-nav {
+    flex-wrap: wrap;
+    border-radius: 24px;
+  }
+
+  .top-nav__links {
+    width: 100%;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+
+  .gallery-picker__form-bottom {
+    grid-template-columns: 1fr;
+  }
+
+  .gallery-picker__actions button {
+    flex: 1;
   }
 
   .photo-viewer__header {
