@@ -8,6 +8,7 @@ import (
 	"strings"
 
 	"go-tagger/db"
+	"go-tagger/gallery"
 	"go-tagger/models"
 	"go-tagger/services"
 
@@ -222,7 +223,9 @@ func HandleUploadPhotos(c *gin.Context) {
 	}
 
 	if len(photosToWrite) > 0 {
+		done := gallery.StartJob()
 		go func(toWrite []models.Photo) {
+			defer done()
 			if err := services.BulkWriteAllMetadata(toWrite); err != nil {
 				fmt.Printf("Error writing metadata to files: %v\n", err)
 			}

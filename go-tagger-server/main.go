@@ -33,21 +33,23 @@ func main() {
 	log.Printf("THUMBNAIL_ROOT: %s", os.Getenv("THUMBNAIL_ROOT"))
 	db.Init()
 	services.InitExifTool()
-	services.StartVideoDurationScan()
 
 	if len(args) > 1 && args[1] == "index" {
 		services.IndexFiles()
 		return
+	}
+	if err := handlers.InitGalleries(); err != nil {
+		log.Fatalf("Failed to initialize gallery catalog: %v", err)
 	}
 
 	r := gin.Default()
 	r.MaxMultipartMemory = 1 << 30
 
 	// Register media routes BEFORE NoRoute handler (both GET and HEAD)
-	r.GET("/media/photos/:hash", handlers.HandleServeOriginalPhoto)
-	r.HEAD("/media/photos/:hash", handlers.HandleServeOriginalPhoto)
-	r.GET("/media/thumbnails/:hash", handlers.HandleServeThumbnail)
-	r.HEAD("/media/thumbnails/:hash", handlers.HandleServeThumbnail)
+	r.GET("/media/photos/:hash", handlers.GalleryGuard, handlers.HandleServeOriginalPhoto)
+	r.HEAD("/media/photos/:hash", handlers.GalleryGuard, handlers.HandleServeOriginalPhoto)
+	r.GET("/media/thumbnails/:hash", handlers.GalleryGuard, handlers.HandleServeThumbnail)
+	r.HEAD("/media/thumbnails/:hash", handlers.GalleryGuard, handlers.HandleServeThumbnail)
 
 	if info, err := os.Stat(clientDistPath); err == nil && info.IsDir() {
 		assetsDir := filepath.Join(clientDistPath, "assets")
@@ -75,7 +77,12 @@ func main() {
 		log.Printf("client build directory not available, skipped static hosting: %v", err)
 	}
 
-	api := r.Group("/api")
+	r.GET("/api/galleries", handlers.HandleListGalleries)
+	r.POST("/api/galleries", handlers.HandleCreateGallery)
+	r.POST("/api/galleries/load", handlers.HandleLoadGallery)
+	r.POST("/api/galleries/unload", handlers.HandleUnloadGallery)
+	r.GET("/api/galleries/cover", handlers.HandleGalleryCover)
+	api := r.Group("/api", handlers.GalleryGuard)
 	{
 		api.POST("/photos/batch/tags", handlers.HandleBatchTagging)
 		api.POST("/photos/batch/people", handlers.HandleBatchPeopleTagging)

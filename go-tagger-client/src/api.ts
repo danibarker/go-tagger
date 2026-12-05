@@ -1,4 +1,5 @@
 import type { Photo, PhotosResponse, PhotoSort } from "./types";
+import { galleryFetch as fetch } from "./galleryState";
 
 const API_BASE = import.meta.env.VITE_API_BASE ?? "";
 

@@ -2,6 +2,7 @@ import { createEffect, createSignal, onCleanup, Show } from "solid-js";
 import type { Photo } from "../types";
 import { renamePhoto } from "../api";
 import { useToast } from "../components/ToastProvider";
+import { galleryFetch as fetch } from "../galleryState";
 
 const getFileName = (filePath: string): string => {
   const normalized = filePath.replace(/\\/g, "/");

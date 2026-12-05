@@ -1,3 +1,35 @@
+## Multiple galleries
+
+The server starts without a loaded gallery. Select **New Gallery** and enter
+absolute paths on the server for the photos and thumbnails, plus a gallery
+name. The name is also the PostgreSQL database name. Select a gallery from the
+list to load it; use **Unload Gallery** to return to the list and choose
+another. Gallery selection is shared by all clients connected to the server.
+
+To keep an existing index, create a gallery using the existing `DB_NAME`,
+`PHOTO_ROOT`, and `THUMBNAIL_ROOT`. The existing database is reused and does not
+need to be reindexed. New databases are created as needed using the configured
+database user and password; that PostgreSQL user needs `CREATEDB` permission
+for new databases and access to any existing databases. Start indexing manually
+after loading a new, empty gallery.
+
+The server's configured `DB_NAME` remains the catalog database: it stores the
+list of galleries, while each gallery's index and metadata remain in its own
+database. Keep that database and its backup even when using other galleries.
+The photo directory must already exist; the thumbnail directory can be created
+when needed. Paths are interpreted on the server, not in the browser. Galleries
+with overlapping photo paths share the underlying files: deleting or changing a
+file in one gallery also affects the others.
+
+Unloading is unavailable while indexing, background metadata writes, or video
+duration scanning are running. The selected gallery is not restored after a
+server restart. The `index` command-line mode continues to use the environment
+variables rather than the gallery selected in the app.
+
+API clients must send the URL-encoded gallery name in the `X-Gallery-Name`
+header for gallery-specific `/api` requests. Requests for a gallery that is no
+longer active are rejected.
+
 ## Gallery context menu
 
 Right-click a photo for selection, download, delete, undo, and in-place tagging
@@ -20,7 +52,7 @@ ordered names. Unavailable dates, dimensions, and video lengths sort last.
 Date added is when the photo was added to the database; date taken comes from
 the file's metadata.
 
-Video lengths are read from files in the background on startup and after
+Video lengths are read from files in the background when a gallery is loaded and after
 indexing or uploads. The panel reports progress or errors and can retry a failed
 scan. Image thumbnails show dimensions; video thumbnails show duration.
 Use Edit filename in the photo details to rename the actual file in its current

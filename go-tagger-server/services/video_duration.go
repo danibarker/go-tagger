@@ -3,6 +3,7 @@ package services
 import (
 	"fmt"
 	"go-tagger/db"
+	"go-tagger/gallery"
 	"go-tagger/models"
 	"log"
 	"math"
@@ -29,6 +30,14 @@ func VideoDurationScanStatus() VideoDurationStatus {
 	return durationScan.status
 }
 
+func ResetVideoDurationScan() {
+	durationScan.Lock()
+	defer durationScan.Unlock()
+	durationScan.status = VideoDurationStatus{}
+	durationScan.again = false
+	durationScan.initialScanStarted = false
+}
+
 func StartVideoDurationScan() {
 	durationScan.Lock()
 	if durationScan.status.Running {
@@ -41,7 +50,9 @@ func StartVideoDurationScan() {
 	durationScan.initialScanStarted = true
 	durationScan.Unlock()
 
+	done := gallery.StartJob()
 	go func() {
+		defer done()
 		for {
 			err := scanVideoDurations(recheckMissing)
 			durationScan.Lock()

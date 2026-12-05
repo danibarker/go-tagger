@@ -2,6 +2,7 @@ package handlers
 
 import (
 	"go-tagger/db"
+	"go-tagger/gallery"
 	"go-tagger/models"
 	"go-tagger/services"
 	"net/http"
@@ -105,7 +106,9 @@ func HandleBatchTagging(c *gin.Context) {
 	}
 
 	// Write tags to files asynchronously
+	done := gallery.StartJob()
 	go func(photos []models.Photo) {
+		defer done()
 		if err := services.BulkWriteTags(photos); err != nil {
 			// Log the error; we can't return it to the user at this point
 			// since this is running in a separate goroutine.
@@ -209,7 +212,9 @@ func HandleBatchPeopleTagging(c *gin.Context) {
 	}
 
 	// Write people to files asynchronously
+	done := gallery.StartJob()
 	go func(photos []models.Photo) {
+		defer done()
 		if err := services.BulkWritePeople(photos); err != nil {
 			println("Error writing people to files:", err.Error())
 		}
@@ -225,7 +230,11 @@ func HandleIndexing(c *gin.Context) {
 		return
 	}
 	// Trigger the batch indexing process
-	go services.IndexFiles()
+	done := gallery.StartJob()
+	go func() {
+		defer done()
+		services.IndexFiles()
+	}()
 
 	c.JSON(http.StatusOK, gin.H{"message": "Indexing started in the background."})
 }
@@ -237,7 +246,11 @@ func HandleUpdateIndexing(c *gin.Context) {
 		return
 	}
 	// Trigger the batch indexing process
-	go services.UpdateIndexFiles()
+	done := gallery.StartJob()
+	go func() {
+		defer done()
+		services.UpdateIndexFiles()
+	}()
 
 	c.JSON(http.StatusOK, gin.H{"message": "Index update started in the background."})
 }
@@ -264,7 +277,11 @@ func HandleResetIndex(c *gin.Context) {
 	}
 
 	// Now trigger a full reindex
-	go services.IndexFiles()
+	done := gallery.StartJob()
+	go func() {
+		defer done()
+		services.IndexFiles()
+	}()
 
 	c.JSON(http.StatusOK, gin.H{"message": "Database cleared. Full reindex started in the background."})
 }
