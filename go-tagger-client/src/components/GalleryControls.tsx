@@ -35,9 +35,18 @@ export function GalleryControls(props: GalleryControlsProps) {
         </button>
         <button
           type="button"
-          class="danger-outline"
           onClick={props.onBatchDelete}
           disabled={props.busy}
+          style={{
+            background: "var(--color-surface)",
+            color: "var(--color-danger)",
+            border: "1px solid var(--color-danger)",
+            "border-radius": "999px",
+            padding: "0.25rem 1rem",
+            "font-weight": 700,
+            cursor: "pointer",
+            "font-size": "0.95em",
+          }}
         >
           Delete Selected ×
         </button>

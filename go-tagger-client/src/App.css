@@ -2,33 +2,14 @@ main {
   width: 100%;
 }
 
-button {
-  border: 0;
+button.cancel,
+button.success,
+button.gallery-picker__new {
+  border: none;
   border-radius: 999px;
-  padding: 0.5rem 1rem;
-  background: var(--color-accent-soft-strong);
-  color: var(--color-accent-text);
-  font: inherit;
-  font-size: 0.9rem;
+  padding: 0.35rem 0.9rem;
   font-weight: 600;
-  line-height: 1.25;
   cursor: pointer;
-  transition: filter 0.15s ease, opacity 0.15s ease;
-}
-
-button:not(:disabled):hover {
-  filter: brightness(1.1);
-}
-
-button:disabled {
-  opacity: 0.5;
-  cursor: not-allowed;
-}
-
-button:focus-visible,
-.top-nav__links a:focus-visible {
-  outline: 2px solid var(--color-accent);
-  outline-offset: 3px;
 }
 
 button.cancel {
@@ -41,10 +22,10 @@ button.success {
   color: #fff;
 }
 
-button.danger-outline {
-  border: 1px solid var(--color-danger);
-  background: var(--color-surface);
-  color: var(--color-danger);
+button.cancel:disabled,
+button.success:disabled {
+  opacity: 0.5;
+  cursor: not-allowed;
 }
 
 .gallery-picker {
@@ -86,10 +67,12 @@ button.gallery-picker__new {
   width: 200px;
   aspect-ratio: 1;
   padding: 0;
+  border: none;
   border-radius: 24px;
   background: var(--color-gallery-bg);
   color: #fff;
   font-size: 1.4rem;
+  cursor: pointer;
 }
 
 .gallery-picker__card img {
@@ -186,26 +169,18 @@ button.gallery-picker__new {
 }
 
 .top-nav__links {
-  display: grid;
-  grid-template-columns: repeat(4, minmax(0, 1fr));
-  width: min(100%, 40rem);
-  min-width: 0;
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+  align-items: center;
   gap: 0.5rem;
 }
 
 .top-nav__links a,
 .top-nav__links .top-nav__unload {
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  width: 100%;
-  min-height: 2.75rem;
-  padding: 0.5rem;
+  padding: 0.35rem 0.9rem;
   border-radius: 999px;
-  font-size: 0.9rem;
   font-weight: 600;
-  line-height: 1.25;
-  text-align: center;
 }
 
 .top-nav__links a {
@@ -215,8 +190,12 @@ button.gallery-picker__new {
 }
 
 .top-nav__links .top-nav__unload {
+  border: none;
   background: #ff9f3f;
   color: #24160a;
+  font: inherit;
+  font-weight: 600;
+  cursor: pointer;
 }
 
 .top-nav__links a.is-active {
@@ -368,20 +347,24 @@ input[type="text"]:focus {
 }
 
 button.primary {
+  padding: 0.75rem 1.5rem;
+  border-radius: 999px;
+  border: none;
   background: linear-gradient(
     120deg,
     var(--color-accent-gradient-start),
     var(--color-accent-gradient-end)
   );
   color: var(--color-text-on-dark);
+  font-weight: 600;
+  cursor: pointer;
   transition:
     transform 0.1s ease,
-    opacity 0.2s ease,
-    filter 0.15s ease;
+    opacity 0.2s ease;
 }
 
 button.primary:disabled {
-  opacity: 0.5;
+  opacity: 0.6;
   cursor: not-allowed;
 }
 
@@ -390,8 +373,13 @@ button.primary:not(:disabled):active {
 }
 
 button.ghost {
+  border: none;
+  border-radius: 999px;
+  padding: 0.35rem 0.9rem;
   background: var(--color-accent-soft);
   color: var(--color-accent-text);
+  font-weight: 600;
+  cursor: pointer;
 }
 
 button.ghost:disabled {
@@ -473,14 +461,6 @@ button.ghost:disabled {
   transition:
     transform 0.15s ease,
     box-shadow 0.15s ease;
-}
-
-.gallery__item > button {
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  padding: 0;
-  line-height: 1;
 }
 
 .gallery__item.is-focused {
@@ -695,11 +675,6 @@ button.ghost:disabled {
   align-items: center;
 }
 
-.panel__header-actions button {
-  padding: 0.15rem 0.5rem;
-  font-size: 0.75rem;
-}
-
 @media (max-width: 640px) {
   .app-shell {
     padding: 1.25rem 1rem 2rem;
@@ -716,7 +691,7 @@ button.ghost:disabled {
 
   .top-nav__links {
     width: 100%;
-    grid-template-columns: repeat(2, minmax(0, 1fr));
+    justify-content: flex-start;
   }
 
   .gallery-picker__form-bottom {
