@@ -110,7 +110,7 @@ function App() {
           </Show>
         </main>
       }>
-        {() => (
+        {(_gallery) => (
           <>
             <Show when={connectionError()}><p role="alert" class="app-shell gallery-picker__error">{connectionError()}</p></Show>
             <Router>
