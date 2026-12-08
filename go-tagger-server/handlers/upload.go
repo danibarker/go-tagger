@@ -223,7 +223,7 @@ func HandleUploadPhotos(c *gin.Context) {
 	}
 
 	if len(photosToWrite) > 0 {
-		done := gallery.StartJob()
+		done := gallery.StartJob("writing uploaded metadata to files")
 		go func(toWrite []models.Photo) {
 			defer done()
 			if err := services.BulkWriteAllMetadata(toWrite); err != nil {

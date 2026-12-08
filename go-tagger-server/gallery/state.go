@@ -11,9 +11,13 @@ var Active string
 var jobs atomic.Int64
 
 // StartJob must be called before a request releases Gate.
-func StartJob() func() {
+func StartJob(name string) func() {
 	jobs.Add(1)
-	return func() { jobs.Add(-1) }
+	untrack := trackJob(name)
+	return func() {
+		untrack()
+		jobs.Add(-1)
+	}
 }
 
 func Busy() bool { return jobs.Load() != 0 }

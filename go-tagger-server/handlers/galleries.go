@@ -128,7 +128,7 @@ func HandleLoadGallery(c *gin.Context) {
 	gallery.Gate.Lock()
 	defer gallery.Gate.Unlock()
 	if gallery.Busy() {
-		c.JSON(http.StatusConflict, gin.H{"error": "A gallery operation is still running. Try again when it finishes."})
+		c.JSON(http.StatusConflict, gin.H{"error": "A gallery operation is still running: " + gallery.Describe() + ". Try again when it finishes."})
 		return
 	}
 	if gallery.Active != "" {
@@ -174,7 +174,7 @@ func HandleUnloadGallery(c *gin.Context) {
 		return
 	}
 	if gallery.Busy() {
-		c.JSON(http.StatusConflict, gin.H{"error": "A gallery operation is still running. Try again when it finishes."})
+		c.JSON(http.StatusConflict, gin.H{"error": "A gallery operation is still running: " + gallery.Describe() + ". Try again when it finishes."})
 		return
 	}
 	conn, err := db.DB.DB()

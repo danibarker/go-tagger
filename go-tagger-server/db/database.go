@@ -19,17 +19,15 @@ var DB *gorm.DB
 var Catalog *gorm.DB
 
 // maxConnectRetries and connectRetryDelay bound how long Init will wait for
-// Postgres to come up (e.g. after a host reboot where Docker hasn't finished
-// starting the DB container yet) before giving up. Without this, a slow or
-// temporarily-down DB would otherwise crash the whole server in a tight
-// systemd restart loop instead of just waiting.
+// PostgreSQL to come up after a host reboot before giving up. Without this, a
+// slow or temporarily-down DB could cause a systemd restart loop.
 const (
 	maxConnectRetries = 60
 	connectRetryDelay = 5 * time.Second
 )
 
 func Init() {
-	// Connection string for the Docker PostgreSQL container
+	// Connection string for PostgreSQL.
 	dsn := fmt.Sprintf("host=%s user=%s password=%s dbname=%s port=%s sslmode=disable TimeZone=America/Denver",
 		os.Getenv("DB_HOST"),
 		os.Getenv("DB_USER"),

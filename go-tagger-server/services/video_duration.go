@@ -50,7 +50,7 @@ func StartVideoDurationScan() {
 	durationScan.initialScanStarted = true
 	durationScan.Unlock()
 
-	done := gallery.StartJob()
+	done := gallery.StartJob("scanning video durations")
 	go func() {
 		defer done()
 		for {

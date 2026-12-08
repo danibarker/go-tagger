@@ -106,7 +106,7 @@ func HandleBatchTagging(c *gin.Context) {
 	}
 
 	// Write tags to files asynchronously
-	done := gallery.StartJob()
+	done := gallery.StartJob("writing tags to files")
 	go func(photos []models.Photo) {
 		defer done()
 		if err := services.BulkWriteTags(photos); err != nil {
@@ -212,7 +212,7 @@ func HandleBatchPeopleTagging(c *gin.Context) {
 	}
 
 	// Write people to files asynchronously
-	done := gallery.StartJob()
+	done := gallery.StartJob("writing people to files")
 	go func(photos []models.Photo) {
 		defer done()
 		if err := services.BulkWritePeople(photos); err != nil {
@@ -230,7 +230,7 @@ func HandleIndexing(c *gin.Context) {
 		return
 	}
 	// Trigger the batch indexing process
-	done := gallery.StartJob()
+	done := gallery.StartJob("full index")
 	go func() {
 		defer done()
 		services.IndexFiles()
@@ -246,7 +246,7 @@ func HandleUpdateIndexing(c *gin.Context) {
 		return
 	}
 	// Trigger the batch indexing process
-	done := gallery.StartJob()
+	done := gallery.StartJob("index update")
 	go func() {
 		defer done()
 		services.UpdateIndexFiles()
@@ -277,7 +277,7 @@ func HandleResetIndex(c *gin.Context) {
 	}
 
 	// Now trigger a full reindex
-	done := gallery.StartJob()
+	done := gallery.StartJob("full reindex")
 	go func() {
 		defer done()
 		services.IndexFiles()
