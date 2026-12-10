@@ -47,11 +47,11 @@ func BulkWriteTags(photos []models.Photo) error {
 		for _, tag := range photo.Tags {
 			tagNames = append(tagNames, tag.Name)
 		}
-		if len(tagNames) == 0 {
-			continue
-		}
 		fm := exiftool.EmptyFileMetadata()
-		fm.SetStrings("XMP:Subject", tagNames) // XMP:Subject is the industry standard for portable tags
+		// An empty list still has to reach clearListTag so removed tags leave the file.
+		if len(tagNames) > 0 {
+			fm.SetStrings("XMP:Subject", tagNames) // XMP:Subject is the industry standard for portable tags
+		}
 		fm.File = resolvedPath
 		metadataList = append(metadataList, fm)
 	}
@@ -109,12 +109,11 @@ func BulkWritePeople(photos []models.Photo) error {
 		for _, person := range photo.People {
 			peopleNames = append(peopleNames, person.Name)
 		}
-		if len(peopleNames) == 0 {
-			continue
-		}
 		fm := exiftool.EmptyFileMetadata()
 		// XMP:PersonInImage is the standard field for people/faces in images
-		fm.SetStrings("XMP:PersonInImage", peopleNames)
+		if len(peopleNames) > 0 {
+			fm.SetStrings("XMP:PersonInImage", peopleNames)
+		}
 		fm.File = resolvedPath
 		metadataList = append(metadataList, fm)
 	}
