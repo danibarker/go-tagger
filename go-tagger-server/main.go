@@ -93,6 +93,7 @@ func main() {
 		api.DELETE("/photos/trash", handlers.HandlePermanentDeletePhotos)
 		api.GET("/photos/:hash", handlers.HandleGetPhotoByHash)
 		api.PATCH("/photos/:hash/filename", handlers.HandleRenamePhoto)
+		api.PATCH("/photos/:hash/description", handlers.HandleUpdateDescription)
 		api.GET("/video-durations", func(c *gin.Context) { c.JSON(http.StatusOK, services.VideoDurationScanStatus()) })
 		api.POST("/video-durations", func(c *gin.Context) {
 			services.StartVideoDurationScan()

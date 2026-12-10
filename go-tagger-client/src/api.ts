@@ -32,6 +32,7 @@ export const fetchPhotos = async (
     peopleOrAnd?: string;
     notPeople?: string;
     name?: string;
+    description?: string;
     fileType?: string;
     beforeDate?: string;
     beforeTime?: string;
@@ -54,6 +55,7 @@ export const fetchPhotos = async (
   if (filters?.peopleOrAnd) params.append("people_or_and", filters.peopleOrAnd);
   if (filters?.notPeople) params.append("not_people", filters.notPeople);
   if (filters?.name) params.append("name", filters.name);
+  if (filters?.description) params.append("description", filters.description);
   if (filters?.fileType) params.append("file_type", filters.fileType);
   if (filters?.beforeDate) params.append("before_date", filters.beforeDate);
   if (filters?.beforeTime) params.append("before_time", filters.beforeTime);
@@ -103,6 +105,20 @@ export const renamePhoto = async (hash: string, filename: string): Promise<strin
   }
   const body: { file_path: string } = await res.json();
   return body.file_path;
+};
+
+export const updatePhotoDescription = async (hash: string, description: string): Promise<string> => {
+  const res = await fetch(`${API_BASE}/api/photos/${encodeURIComponent(hash)}/description`, {
+    method: "PATCH",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ description }),
+  });
+  if (!res.ok) {
+    const body = await res.json().catch(() => ({}));
+    throw new Error(body.error ?? "Failed to update description");
+  }
+  const body: { description: string } = await res.json();
+  return body.description;
 };
 
 export const triggerIndexing = async (): Promise<void> => {

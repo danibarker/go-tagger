@@ -128,7 +128,7 @@ func HandleUploadPhotos(c *gin.Context) {
 			continue
 		}
 
-		width, height, takenAt, fileTags, filePeople := services.ReadInitialMetadata(destinationPath)
+		width, height, takenAt, fileTags, filePeople, description := services.ReadInitialMetadata(destinationPath)
 		mergedTags := mergeNameLists(tags, fileTags)
 		mergedPeople := mergeNameLists(people, filePeople)
 
@@ -162,6 +162,7 @@ func HandleUploadPhotos(c *gin.Context) {
 			Height:        height,
 			FileSize:      info.Size(),
 			TakenAt:       takenAt,
+			Description:   description,
 			FileType:      fileType,
 		}
 

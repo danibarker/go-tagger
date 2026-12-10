@@ -32,6 +32,8 @@ type Photo struct {
 	People []Person `gorm:"many2many:photo_people;" json:"people"`
 
 	// Custom fields for bulk renaming, e.g.
+	Description string `gorm:"type:text" json:"description"`
+
 	CustomTitle string `gorm:"type:varchar(255)" json:"custom_title"`
 
 	// Metadata from the file itself (optional but useful)

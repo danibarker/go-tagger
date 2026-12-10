@@ -1,6 +1,6 @@
 import { createEffect, createSignal, onCleanup, Show } from "solid-js";
 import type { Photo } from "../types";
-import { renamePhoto } from "../api";
+import { renamePhoto, updatePhotoDescription } from "../api";
 import { useToast } from "../components/ToastProvider";
 import { galleryFetch as fetch } from "../galleryState";
 
@@ -22,6 +22,9 @@ export function PhotoViewerModal(props: {
   const [editingFilename, setEditingFilename] = createSignal(false);
   const [filename, setFilename] = createSignal("");
   const [savingFilename, setSavingFilename] = createSignal(false);
+  const [editingDescription, setEditingDescription] = createSignal(false);
+  const [description, setDescription] = createSignal("");
+  const [savingDescription, setSavingDescription] = createSignal(false);
 
   // Fetch photo metadata when hash changes
   createEffect(() => {
@@ -30,6 +33,7 @@ export function PhotoViewerModal(props: {
       onCleanup(() => controller.abort());
       setPhoto(null);
       setEditingFilename(false);
+      setEditingDescription(false);
       setPhotoLoading(true);
       fetch(`/api/photos/${props.hash}`, { signal: controller.signal })
         .then((res) => {
@@ -64,6 +68,23 @@ export function PhotoViewerModal(props: {
       pushToast({ kind: "error", message: error instanceof Error ? error.message : String(error) });
     } finally {
       setSavingFilename(false);
+    }
+  };
+  const saveDescription = async () => {
+    if (savingDescription()) return;
+    const hash = props.hash;
+    setSavingDescription(true);
+    try {
+      const updated = await updatePhotoDescription(hash, description());
+      if (props.hash === hash) {
+        setPhoto((current) => current ? { ...current, description: updated } : current);
+        setEditingDescription(false);
+      }
+      pushToast({ kind: "success", message: "Description updated" });
+    } catch (error) {
+      pushToast({ kind: "error", message: error instanceof Error ? error.message : String(error) });
+    } finally {
+      setSavingDescription(false);
     }
   };
   const closeViewer = () => {
@@ -200,6 +221,39 @@ export function PhotoViewerModal(props: {
                     <div class="filename-actions">
                       <button type="submit" class="primary" disabled={savingFilename()}>Save</button>
                       <button type="button" class="cancel" disabled={savingFilename()} onClick={() => setEditingFilename(false)}>Cancel</button>
+                    </div>
+                  </form>
+                </Show>
+                <Show
+                  when={editingDescription()}
+                  fallback={
+                    <p>
+                      <strong>Description:</strong> {photo()!.description || <em>None</em>}{" "}
+                      <button type="button" class="ghost" onClick={() => {
+                        setDescription(photo()!.description ?? "");
+                        setEditingDescription(true);
+                      }}>Edit description</button>
+                    </p>
+                  }
+                >
+                  <form onSubmit={(event) => { event.preventDefault(); void saveDescription(); }}>
+                    <label for="photo-description"><strong>Description:</strong></label>
+                    <textarea
+                      id="photo-description"
+                      rows={4}
+                      value={description()}
+                      disabled={savingDescription()}
+                      onInput={(event) => setDescription(event.currentTarget.value)}
+                      onKeyDown={(event) => {
+                        if (event.key === "Escape") {
+                          event.stopPropagation();
+                          setEditingDescription(false);
+                        }
+                      }}
+                    />
+                    <div class="filename-actions">
+                      <button type="submit" class="primary" disabled={savingDescription()}>Save</button>
+                      <button type="button" class="cancel" disabled={savingDescription()} onClick={() => setEditingDescription(false)}>Cancel</button>
                     </div>
                   </form>
                 </Show>

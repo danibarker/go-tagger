@@ -17,6 +17,7 @@ type PaginationInput struct {
 	TagsOrAnd   string `form:"tags_or_and,default=and"` // and or or
 	NotTags     string `form:"not_tags"`
 	Name        string `form:"name"`
+	Description string `form:"description"`
 	FileType    string `form:"file_type,default=any"` // any, image or video
 	BeforeDate  string `form:"before_date"`
 	BeforeTime  string `form:"before_time"`

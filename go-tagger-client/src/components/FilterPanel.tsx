@@ -28,6 +28,7 @@ interface FilterPanelProps {
     peopleLogic: string;
     notPeople: string;
     name: string;
+    description: string;
     fileType: string;
     beforeDate: string;
     beforeTime: string;
@@ -94,6 +95,9 @@ export function FilterPanel({
   const [searchName, setSearchName] = createSignal("");
   const [namePattern, setNamePattern] = createSignal("");
   const [nameError, setNameError] = createSignal("");
+  const [searchDescription, setSearchDescription] = createSignal("");
+  const [descriptionPattern, setDescriptionPattern] = createSignal("");
+  const [descriptionError, setDescriptionError] = createSignal("");
   const [fileType, setFileType] = createSignal("any");
   const [beforeDate, setBeforeDate] = createSignal("");
   const [beforeTime, setBeforeTime] = createSignal("");
@@ -107,6 +111,12 @@ export function FilterPanel({
     onCleanup(() => window.clearTimeout(timer));
   });
 
+  createEffect(() => {
+    const value = searchDescription();
+    const timer = window.setTimeout(() => setDescriptionPattern(value), 300);
+    onCleanup(() => window.clearTimeout(timer));
+  });
+
   // Let the page know what filters are active (used for optimistic updates).
   createEffect(() => {
     onFilterChange?.({
@@ -117,6 +127,7 @@ export function FilterPanel({
       peopleLogic: peopleLogic(),
       notPeople: notPeople(),
       name: searchName(),
+      description: searchDescription(),
       fileType: fileType(),
       beforeDate: beforeDate(),
       beforeTime: beforeTime(),
@@ -131,6 +142,7 @@ export function FilterPanel({
     // Access refreshPhotos to make this effect reactive to it
     refreshPhotos();
     const requestedName = namePattern();
+    const requestedDescription = descriptionPattern();
     const controller = new AbortController();
     onCleanup(() => controller.abort());
 
@@ -143,6 +155,7 @@ export function FilterPanel({
       peopleOrAnd: peopleLogic(),
       notPeople: notPeople() || undefined,
       name: requestedName || undefined,
+      description: requestedDescription || undefined,
       fileType: fileType() !== "any" ? fileType() : undefined,
       beforeDate: beforeDate() || undefined,
       beforeTime: beforeTime() || undefined,
@@ -153,6 +166,7 @@ export function FilterPanel({
       .then((result) => {
         if (controller.signal.aborted) return;
         setNameError("");
+        setDescriptionError("");
         const total = result.total ?? 0;
         const pages = total > 0 ? Math.ceil(total / limit()) : 1;
         setTotalPages(pages);
@@ -177,6 +191,11 @@ export function FilterPanel({
           setPhotosLoading(false);
           return;
         }
+        if (message.startsWith("Invalid description regex:")) {
+          setDescriptionError(message);
+          setPhotosLoading(false);
+          return;
+        }
         setPhotos([]);
         setTotalPages(1);
         setPhotosLoading(false);
@@ -187,6 +206,7 @@ export function FilterPanel({
   const handleSearch = () => {
     setPage(1);
     setNamePattern(searchName());
+    setDescriptionPattern(searchDescription());
   };
   const handleClear = () => {
     setSearchTags("");
@@ -198,6 +218,9 @@ export function FilterPanel({
     setSearchName("");
     setNamePattern("");
     setNameError("");
+    setSearchDescription("");
+    setDescriptionPattern("");
+    setDescriptionError("");
     setFileType("any");
     setBeforeDate("");
     setBeforeTime("");
@@ -313,6 +336,22 @@ export function FilterPanel({
             }}
           />
           {nameError() && <span id="search-name-error" role="alert">{nameError()}</span>}
+        </div>
+        <div class="field-group">
+          <label for="search-description">Search description (regex)</label>
+          <input
+            id="search-description"
+            type="text"
+            placeholder={"birthday|party"}
+            value={searchDescription()}
+            aria-invalid={!!descriptionError()}
+            aria-describedby={descriptionError() ? "search-description-error" : undefined}
+            onInput={(event) => {
+              setSearchDescription(event.currentTarget.value);
+              setDescriptionError("");
+            }}
+          />
+          {descriptionError() && <span id="search-description-error" role="alert">{descriptionError()}</span>}
         </div>
         <div class="field-group">
           <label for="file-type">File type</label>

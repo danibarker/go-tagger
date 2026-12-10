@@ -37,7 +37,10 @@ func ImportMetadataFromFiles() (int, int, error) {
 
 		metadataByID := make(map[uint]photoMetadata)
 		for _, photo := range batchPhotos {
-			_, _, _, tags, people := ReadInitialMetadata(photo.FilePath)
+			_, _, _, tags, people, description := ReadInitialMetadata(photo.FilePath)
+			if description != "" && photo.Description == "" {
+				tx.Model(&models.Photo{}).Where("id = ?", photo.ID).UpdateColumn("description", description)
+			}
 			if len(tags) == 0 && len(people) == 0 {
 				continue
 			}

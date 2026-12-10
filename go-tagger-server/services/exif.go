@@ -170,11 +170,11 @@ func BulkWriteAllMetadata(photos []models.Photo) error {
 	return nil
 }
 
-func ReadInitialMetadata(filePath string) (int, int, time.Time, []string, []string) {
+func ReadInitialMetadata(filePath string) (int, int, time.Time, []string, []string, string) {
 	filePath = ResolvePhotoPath(filePath)
 	if Et == nil {
 		log.Println("ExifTool not initialized. Returning defaults.")
-		return 0, 0, time.Time{}, nil, nil
+		return 0, 0, time.Time{}, nil, nil, ""
 	}
 
 	// Corrected: Use ExtractMetadata to read metadata for the specified file
@@ -182,11 +182,11 @@ func ReadInitialMetadata(filePath string) (int, int, time.Time, []string, []stri
 
 	if len(fileMetadata) == 0 {
 		log.Printf("Error reading metadata for %s: no metadata returned", filePath)
-		return 0, 0, time.Time{}, nil, nil
+		return 0, 0, time.Time{}, nil, nil, ""
 	}
 	if fileMetadata[0].Err != nil {
 		log.Printf("Error reading metadata for %s: %v", filePath, fileMetadata[0].Err)
-		return 0, 0, time.Time{}, nil, nil
+		return 0, 0, time.Time{}, nil, nil, ""
 	}
 
 	data := fileMetadata[0].Fields
@@ -209,7 +209,37 @@ func ReadInitialMetadata(filePath string) (int, int, time.Time, []string, []stri
 	tags := readStringList(data, "Subject", "XMP:Subject", "XMP-dc:Subject")
 	people := readStringList(data, "PersonInImage", "XMP:PersonInImage", "XMP-iptcExt:PersonInImage")
 
-	return int(width), int(height), takenAt, tags, people
+	description := firstString(data, "Description", "XMP:Description", "XMP-dc:Description", "ImageDescription", "Caption-Abstract")
+
+	return int(width), int(height), takenAt, tags, people, description
+}
+
+func firstString(data map[string]interface{}, keys ...string) string {
+	for _, key := range keys {
+		if v, ok := data[key].(string); ok && strings.TrimSpace(v) != "" {
+			return v
+		}
+	}
+	return ""
+}
+
+// WriteDescription stores the description in the file's XMP metadata.
+// An empty description removes it from the file.
+func WriteDescription(filePath, description string) error {
+	resolved := ResolvePhotoPath(filePath)
+	if !canWriteMetadata(resolved) {
+		return nil
+	}
+	fm := exiftool.EmptyFileMetadata()
+	fm.File = resolved
+	if description == "" {
+		fm.Clear("XMP:Description")
+	} else {
+		fm.SetString("XMP:Description", description)
+	}
+	list := []exiftool.FileMetadata{fm}
+	Et.WriteMetadata(list)
+	return list[0].Err
 }
 
 func readStringList(data map[string]interface{}, keys ...string) []string {

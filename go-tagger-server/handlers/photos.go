@@ -45,7 +45,7 @@ func splitCSVTrimmed(s string) []string {
 	return out
 }
 
-func validateNamePattern(c *gin.Context, pattern string) bool {
+func validateNamePattern(c *gin.Context, pattern, label string) bool {
 	if pattern == "" {
 		return true
 	}
@@ -53,9 +53,9 @@ func validateNamePattern(c *gin.Context, pattern string) bool {
 	if err := db.DB.Raw("SELECT '' ~ ?", pattern).Scan(&matched).Error; err != nil {
 		var state interface{ SQLState() string }
 		if errors.As(err, &state) && state.SQLState() == "2201B" {
-			c.JSON(http.StatusBadRequest, gin.H{"error": "Invalid filename regex: " + err.Error()})
+			c.JSON(http.StatusBadRequest, gin.H{"error": "Invalid " + label + " regex: " + err.Error()})
 		} else {
-			c.JSON(http.StatusInternalServerError, gin.H{"error": "Could not validate filename regex"})
+			c.JSON(http.StatusInternalServerError, gin.H{"error": "Could not validate " + label + " regex"})
 		}
 		return false
 	}
@@ -70,7 +70,7 @@ func HandleGetPhotos(c *gin.Context) {
 		c.JSON(http.StatusBadRequest, gin.H{"error": "Invalid pagination parameters"})
 		return
 	}
-	if !validateNamePattern(c, input.Name) {
+	if !validateNamePattern(c, input.Name, "filename") || !validateNamePattern(c, input.Description, "description") {
 		return
 	}
 	orders, err := photoSortOrders(input.Sort)
@@ -91,6 +91,9 @@ func HandleGetPhotos(c *gin.Context) {
 	// Optional filters
 	if input.Name != "" {
 		query = query.Where("regexp_replace(photos.file_path, '^.*/', '') ~ ?", input.Name)
+	}
+	if input.Description != "" {
+		query = query.Where("photos.description ~ ?", input.Description)
 	}
 	if input.FileType != "" && input.FileType != "any" {
 		query = query.Where("file_type = ?", input.FileType)
@@ -224,7 +227,7 @@ func HandleGetTrashPhotos(c *gin.Context) {
 		c.JSON(http.StatusBadRequest, gin.H{"error": "Invalid pagination parameters"})
 		return
 	}
-	if !validateNamePattern(c, input.Name) {
+	if !validateNamePattern(c, input.Name, "filename") {
 		return
 	}
 

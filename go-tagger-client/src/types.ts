@@ -12,6 +12,7 @@ export type Photo = {
   video_duration?: number | null;
   file_type: string;
   taken_at?: string;
+  description?: string;
   tags?: Array<{ ID: number; name: string }>;
   people?: Array<{ ID: number; name: string }>;
 };

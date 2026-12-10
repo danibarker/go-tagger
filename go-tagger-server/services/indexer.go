@@ -257,7 +257,7 @@ func OldIndexFiles() {
 				log.Printf("Skipping file %s: Could not calculate hash: %v", path, err)
 				return nil // Skip this file, but continue walking
 			}
-			width, height, takenAt, _, _ := ReadInitialMetadata(path)
+			width, height, takenAt, _, _, description := ReadInitialMetadata(path)
 
 			// fileType determination
 			fileType := "unknown"
@@ -274,6 +274,7 @@ func OldIndexFiles() {
 				Width:         width,                                // Placeholder
 				Height:        height,                               // Placeholder
 				TakenAt:       takenAt,
+				Description:   description,
 				FileType:      fileType,
 			}
 			// Insert the record. Use FirstOrCreate to prevent re-inserting existing files.
@@ -511,7 +512,7 @@ func IndexFiles() {
 
 				// Measure metadata reading time
 				metaStart := time.Now()
-				width, height, takenAt, tags, people := ReadInitialMetadata(job.path)
+				width, height, takenAt, tags, people, description := ReadInitialMetadata(job.path)
 				if EnablePerfMonitoring {
 					atomic.AddInt64(&perfMetadataTime, int64(time.Since(metaStart)))
 				}
@@ -558,6 +559,7 @@ func IndexFiles() {
 					Height:        height,
 					FileSize:      job.info.Size(),
 					TakenAt:       takenAt,
+					Description:   description,
 					FileType:      fileType,
 				}
 
