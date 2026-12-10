@@ -1,8 +1,10 @@
 package services
 
 import (
+	"fmt"
 	"go-tagger/models" // Import the Photo model
 	"log"
+	"os/exec"
 	"path/filepath"
 	"strings"
 	"time"
@@ -224,22 +226,19 @@ func firstString(data map[string]interface{}, keys ...string) string {
 }
 
 // WriteDescription stores the description in the file's XMP metadata.
-// An empty description removes it from the file.
+// An empty description removes it from the file. It runs a separate exiftool
+// process because the stay_open protocol is line based and cannot carry the
+// newlines that descriptions commonly contain.
 func WriteDescription(filePath, description string) error {
 	resolved := ResolvePhotoPath(filePath)
 	if !canWriteMetadata(resolved) {
 		return nil
 	}
-	fm := exiftool.EmptyFileMetadata()
-	fm.File = resolved
-	if description == "" {
-		fm.Clear("XMP:Description")
-	} else {
-		fm.SetString("XMP:Description", description)
+	out, err := exec.Command("exiftool", "-overwrite_original", "-XMP:Description="+description, resolved).CombinedOutput()
+	if err != nil {
+		return fmt.Errorf("exiftool: %w: %s", err, strings.TrimSpace(string(out)))
 	}
-	list := []exiftool.FileMetadata{fm}
-	Et.WriteMetadata(list)
-	return list[0].Err
+	return nil
 }
 
 func readStringList(data map[string]interface{}, keys ...string) []string {
